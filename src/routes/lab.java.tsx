@@ -17,3 +17,4 @@ export const Route = createFileRoute("/lab/java")({
   }),
   component: JavaLab,
 });
+
