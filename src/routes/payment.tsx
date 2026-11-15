@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { toast } from "sonner";
 import { AppShell, Card, Badge, Button, Input, Field } from "@/components/ui-kit";
 import { actions, useCurrentUser, useStore, formatNaira, type Env } from "@/lib/store";
@@ -56,6 +56,7 @@ function PaymentPage() {
   const [selectedTools, setSelectedTools] = useState<Env[]>([
     "python",
     "r",
+    "java",
     "vscode",
     "notebook",
     "sql",
@@ -74,6 +75,7 @@ function PaymentPage() {
   });
   const [done, setDone] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [showAllPlans, setShowAllPlans] = useState(false);
 
   if (!user)
     return (
@@ -82,7 +84,39 @@ function PaymentPage() {
       </AppShell>
     );
 
-  const plan = plans.find((p) => p.id === (f.plan || plans[0]?.id));
+  const isStudent = user?.accountType === "student";
+  const isProfessional = user?.accountType === "non-academic";
+
+  const defaultPlanId = useMemo(() => {
+    if (isStudent) {
+      const studentMonth = plans.find((p) => p.id === "plan-student-month");
+      if (studentMonth) return studentMonth.id;
+    } else if (isProfessional) {
+      const proMonth = plans.find((p) => p.id === "plan-pro-month");
+      if (proMonth) return proMonth.id;
+    }
+    const month = plans.find((p) => p.id === "plan-month");
+    return month?.id || plans[0]?.id || "";
+  }, [plans, isStudent, isProfessional]);
+
+  // Available plans for the user based on student status
+  const visiblePlans = useMemo(() => {
+    if (showAllPlans) return plans;
+    if (isStudent) {
+      const studentPlans = plans.filter((p) => p.targetAudience === "student");
+      return studentPlans.length > 0 ? studentPlans : plans;
+    }
+    if (isProfessional) {
+      const proPlans = plans.filter((p) => p.targetAudience === "professional");
+      return proPlans.length > 0 ? proPlans : plans;
+    }
+    return plans;
+  }, [plans, isStudent, isProfessional, showAllPlans]);
+
+  const plan =
+    plans.find((p) => p.id === (f.plan || defaultPlanId)) ||
+    visiblePlans[0] ||
+    plans[0];
   const mine = payments.filter((p) => p.userId === user.id);
 
   const up =
@@ -204,16 +238,56 @@ function PaymentPage() {
 
         {/* Step 2: Log Payment Form */}
         <Card className="lg:col-span-3">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-semibold uppercase tracking-wider text-teal">
               Step 2 · Log your payment
             </span>
             {plan && (
-              <span className="text-xs font-bold text-teal">
-                Fee: {formatNaira(plan.price)}
-              </span>
+              <div className="flex items-center gap-2">
+                {isStudent && (
+                  <span className="rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-bold text-emerald-600 flex items-center gap-1">
+                    <span>🎓</span> Student Subsidized (₦5,000/mo)
+                  </span>
+                )}
+                {isProfessional && (
+                  <span className="rounded-full bg-blue-500/15 border border-blue-500/30 px-2 py-0.5 text-[10px] font-bold text-blue-600 flex items-center gap-1">
+                    <span>💼</span> Professional / Corporate
+                  </span>
+                )}
+                <span className="text-xs font-bold text-teal">
+                  Fee: {formatNaira(plan.price)}
+                </span>
+              </div>
             )}
           </div>
+
+          {isStudent && (
+            <div className="mt-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <span className="text-2xl">🎓</span>
+                <div>
+                  <div className="text-xs font-bold text-foreground flex items-center gap-2 flex-wrap">
+                    <span>Subsidized Student Rate Active: ₦5,000 / month</span>
+                    {matricNumber && (
+                      <span className="font-mono text-[11px] text-teal font-bold bg-teal/15 px-1.5 py-0.2 rounded">
+                        Matric: {matricNumber}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-muted-foreground mt-0.5 leading-relaxed">
+                    Higher institution academic discount applied. Includes course lab manuals, datasets, and all selected coding environments.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAllPlans(!showAllPlans)}
+                className="text-[11px] font-semibold text-teal hover:underline"
+              >
+                {showAllPlans ? "Show Student Plans Only" : "View All Tiers ➔"}
+              </button>
+            </div>
+          )}
 
           {done && (
             <div className="mt-3 rounded-lg border border-success/30 bg-success/15 p-3.5 text-sm text-success space-y-1">
@@ -314,7 +388,7 @@ function PaymentPage() {
                     <button
                       type="button"
                       onClick={() =>
-                        setSelectedTools(["python", "r", "vscode", "notebook", "sql", "powerbi"])
+                        setSelectedTools(["python", "r", "java", "vscode", "notebook", "sql", "powerbi"])
                       }
                       className="rounded bg-teal/20 text-teal px-2 py-0.5 text-[11px] font-bold hover:bg-teal/30 transition"
                     >
@@ -330,9 +404,10 @@ function PaymentPage() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 pt-1">
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5 pt-1">
                   {[
                     { id: "python" as const, label: "Python Lab", icon: "🐍", desc: "NumPy, Pandas, Matplotlib" },
+                    { id: "java" as const, label: "Java Lab", icon: "☕", desc: "JDK 21, OOP, Scanner, Collections" },
                     { id: "r" as const, label: "R Lab", icon: "📊", desc: "Statistical inference & OLS" },
                     { id: "sql" as const, label: "SQL Server Lab", icon: "🗄️", desc: "Relational queries & T-SQL" },
                     { id: "powerbi" as const, label: "Power BI Studio", icon: "📈", desc: "Interactive dashboards & DAX" },
@@ -413,24 +488,47 @@ function PaymentPage() {
             </div>
 
             <Field label="Choose Access Duration / Plan">
-              <select
-                value={plan?.id}
-                onChange={up("plan")}
-                className="w-full rounded-lg border border-input bg-card px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring"
-              >
-                {plans.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name} — {formatNaira(p.price)} ({p.days} days)
-                  </option>
-                ))}
-              </select>
+              <div className="space-y-1.5">
+                <select
+                  value={plan?.id}
+                  onChange={up("plan")}
+                  className="w-full rounded-lg border border-input bg-card px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring font-medium"
+                >
+                  {visiblePlans.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} — {formatNaira(p.price)} ({p.days} days)
+                      {p.targetAudience === "student"
+                        ? " [Student Discount]"
+                        : p.targetAudience === "professional"
+                          ? " [Corporate Rate]"
+                          : ""}
+                    </option>
+                  ))}
+                </select>
+                <div className="flex items-center justify-between text-[11px] text-muted-foreground px-0.5">
+                  <span>
+                    {isStudent
+                      ? "Showing academic subsidized plans for verified students (₦5,000/mo)."
+                      : isProfessional
+                        ? "Showing commercial & corporate lab access plans."
+                        : "Select your desired access duration."}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowAllPlans(!showAllPlans)}
+                    className="text-teal hover:underline font-semibold"
+                  >
+                    {showAllPlans ? "Show recommended only" : "View other tiers"}
+                  </button>
+                </div>
+              </div>
             </Field>
 
             <Field label="Amount Paid (₦)">
               <Input
                 type="number"
                 step="1"
-                placeholder={String(plan?.price ?? "")}
+                placeholder={String(plan?.price ?? "5000")}
                 value={f.amount}
                 onChange={up("amount")}
               />

@@ -599,6 +599,13 @@ export async function getPlans(): Promise<any[]> {
         days: p.duration_days,
         price: Number(p.price),
         envs: p.envs || [],
+        targetAudience:
+          p.target_audience ||
+          (p.name?.toLowerCase().includes("student")
+            ? "student"
+            : p.name?.toLowerCase().includes("pro")
+              ? "professional"
+              : "all"),
       }));
     }
   } catch (err) {

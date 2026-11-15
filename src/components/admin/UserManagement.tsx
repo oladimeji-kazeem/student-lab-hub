@@ -14,7 +14,7 @@ import {
 import { cn } from "@/lib/utils";
 import { INITIAL_RESOURCES } from "@/lib/resources-data";
 
-const ENVS: Env[] = ["python", "r", "vscode", "notebook", "sql", "powerbi"];
+const ENVS: Env[] = ["python", "r", "java", "vscode", "notebook", "sql", "powerbi"];
 
 export function UserManagement() {
   const users = useStore((s) => s.users);
@@ -59,7 +59,7 @@ export function UserManagement() {
     employer: organizations[0]?.name || "Tech Hub Nigeria",
     stateOfResidence: states[0]?.name || "Lagos",
     accessDuration: "30", // in days: "0", "7", "30", "120", "365", "permanent"
-    envs: ["python", "r", "vscode", "notebook"] as Env[],
+    envs: ["python", "r", "java", "vscode", "notebook", "sql", "powerbi"] as Env[],
   };
   const [newUserForm, setNewUserForm] = useState(initialNewUserForm);
   const [newUserError, setNewUserError] = useState("");

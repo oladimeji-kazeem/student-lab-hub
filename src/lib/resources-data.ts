@@ -19,7 +19,7 @@ export interface LibraryResource {
   previewUrl: string;
   downloadUrl: string;
   featured?: boolean;
-  requiredTool?: "python" | "r" | "vscode" | "notebook" | "sql" | "powerbi";
+  requiredTool?: "python" | "r" | "vscode" | "notebook" | "sql" | "powerbi" | "java";
 }
 
 /**
@@ -266,6 +266,27 @@ export const INITIAL_RESOURCES: LibraryResource[] = [
     downloadUrl: "https://drive.google.com/uc?export=download&id=18c2rY54r7hN6m0kO0eZ7s9l2uV4x5w8y",
     featured: true,
     requiredTool: "powerbi",
+  },
+  {
+    id: "res-java-01",
+    title: "Object-Oriented Programming & Data Structures with Java Lab Manual",
+    category: "Lab Manuals",
+    provider: "Google Drive",
+    fileType: "PDF",
+    fileSize: "6.8 MB",
+    description: "Hands-on Java 21 laboratory exercises: Classes, inheritance, polymorphism, Scanner input, ArrayList, HashMap, and algorithm benchmarking.",
+    course: "CSC201 - Computer Programming II (Java)",
+    applicableCourses: [
+      "CSC201 - Computer Programming II (Java)",
+      "CSC202 - Object-Oriented Software Design",
+      "CSC303 - Data Structures & Algorithms (Java)"
+    ],
+    authorOrDept: "Department of Computer Science",
+    shareUrl: "https://drive.google.com/file/d/14a0pW21o4eK3j7hL7bW4p6i9rS1u2t5v/view",
+    previewUrl: "https://drive.google.com/file/d/14a0pW21o4eK3j7hL7bW4p6i9rS1u2t5v/preview",
+    downloadUrl: "https://drive.google.com/uc?export=download&id=14a0pW21o4eK3j7hL7bW4p6i9rS1u2t5v",
+    featured: true,
+    requiredTool: "java",
   },
   {
     id: "res-book-01",

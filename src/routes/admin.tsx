@@ -64,7 +64,7 @@ const tabs = [
   "Settings",
 ] as const;
 
-const ENVS: Env[] = ["python", "r", "vscode", "notebook", "sql", "powerbi"];
+const ENVS: Env[] = ["python", "r", "java", "vscode", "notebook", "sql", "powerbi"];
 
 function Admin() {
   const [tab, setTab] = useState<(typeof tabs)[number]>("Overview");
@@ -1378,6 +1378,7 @@ function Payments() {
   const [approvalEnvs, setApprovalEnvs] = useState<Env[]>([
     "python",
     "r",
+    "java",
     "vscode",
     "notebook",
     "sql",
@@ -1403,7 +1404,7 @@ function Payments() {
     setApprovalEnvs(
       p.requestedTools && p.requestedTools.length > 0
         ? p.requestedTools
-        : ["python", "r", "vscode", "notebook", "sql", "powerbi"],
+        : ["python", "r", "java", "vscode", "notebook", "sql", "powerbi"],
     );
   };
 
@@ -1674,7 +1675,7 @@ function Payments() {
                 type="button"
                 className="rounded bg-teal/20 text-teal px-2 py-0.5 font-bold hover:bg-teal/30"
                 onClick={() => {
-                  setApprovalEnvs(["python", "r", "vscode", "notebook", "sql", "powerbi"]);
+                  setApprovalEnvs(["python", "r", "java", "vscode", "notebook", "sql", "powerbi"]);
                   if (customizingPayment.manualId) setApprovalManuals([customizingPayment.manualId]);
                 }}
               >
@@ -1767,6 +1768,7 @@ function Payments() {
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                 {[
                   { id: "python" as const, label: "🐍 Python Lab" },
+                  { id: "java" as const, label: "☕ Java Lab" },
                   { id: "r" as const, label: "📊 R Lab" },
                   { id: "sql" as const, label: "🗄️ SQL Server" },
                   { id: "powerbi" as const, label: "📈 Power BI" },
@@ -1852,7 +1854,14 @@ function Payments() {
 // ==============================================================================
 function Plans() {
   const plans = useStore((s) => s.plans);
-  const blank: Plan = { id: "", name: "", days: 30, price: 12000, envs: ["python", "r", "notebook"] };
+  const blank: Plan = {
+    id: "",
+    name: "",
+    days: 30,
+    price: 5000,
+    targetAudience: "student",
+    envs: ["python", "r", "vscode", "notebook", "sql", "powerbi"],
+  };
   const [f, setF] = useState<Plan>(blank);
 
   return (
@@ -1867,11 +1876,28 @@ function Plans() {
           {plans.map((p) => (
             <Card key={p.id} className="flex flex-col justify-between">
               <div>
-                <div className="flex justify-between items-start">
-                  <h4 className="font-bold text-primary">{p.name}</h4>
+                <div className="flex justify-between items-start gap-2">
+                  <div>
+                    <h4 className="font-bold text-primary">{p.name}</h4>
+                    <div className="mt-1">
+                      {p.targetAudience === "student" ? (
+                        <span className="rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 px-2 py-0.5 text-[10px] font-bold inline-flex items-center gap-1">
+                          <span>🎓</span> Student Subsidized
+                        </span>
+                      ) : p.targetAudience === "professional" ? (
+                        <span className="rounded-full bg-blue-500/15 border border-blue-500/30 text-blue-600 px-2 py-0.5 text-[10px] font-bold inline-flex items-center gap-1">
+                          <span>💼</span> Corporate / Pro
+                        </span>
+                      ) : (
+                        <span className="rounded-full bg-muted text-muted-foreground px-2 py-0.5 text-[10px] font-semibold inline-flex items-center gap-1">
+                          <span>🌐</span> Universal
+                        </span>
+                      )}
+                    </div>
+                  </div>
                   <span className="text-2xl font-extrabold text-teal">{formatNaira(p.price)}</span>
                 </div>
-                <p className="mt-1 text-sm text-muted-foreground">
+                <p className="mt-2 text-xs text-muted-foreground">
                   {p.days} days access · {p.envs.join(", ")}
                 </p>
               </div>
@@ -1899,10 +1925,26 @@ function Plans() {
         <div className="mt-4 space-y-3">
           <Field label="Plan Name">
             <Input
-              placeholder="e.g. Semester Access"
+              placeholder="e.g. Student Monthly Access"
               value={f.name}
               onChange={(e) => setF({ ...f, name: e.target.value })}
             />
+          </Field>
+          <Field label="Target Audience / Tier Category">
+            <select
+              value={f.targetAudience || "all"}
+              onChange={(e) =>
+                setF({
+                  ...f,
+                  targetAudience: e.target.value as "all" | "student" | "professional",
+                })
+              }
+              className="w-full rounded-lg border border-input bg-card px-3 py-2 text-xs font-semibold outline-none focus:ring-2 focus:ring-ring"
+            >
+              <option value="student">🎓 Student Academic Discount (₦5,000/mo)</option>
+              <option value="professional">💼 Professional / Corporate Rate</option>
+              <option value="all">🌐 Universal (All Audiences)</option>
+            </select>
           </Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Duration (Days)">

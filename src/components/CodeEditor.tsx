@@ -4,6 +4,7 @@ import { python } from "@codemirror/lang-python";
 import { StreamLanguage } from "@codemirror/language";
 import { r } from "@codemirror/legacy-modes/mode/r";
 import { msSQL } from "@codemirror/legacy-modes/mode/sql";
+import { java } from "@codemirror/legacy-modes/mode/clike";
 import { oneDark } from "@codemirror/theme-one-dark";
 import { keymap } from "@codemirror/view";
 import { EditorView } from "@codemirror/view";
@@ -11,7 +12,7 @@ import { EditorView } from "@codemirror/view";
 export interface CodeEditorProps {
   value: string;
   onChange: (value: string) => void;
-  language: "python" | "r" | "sql" | "markdown" | "text";
+  language: "python" | "r" | "sql" | "java" | "markdown" | "text";
   onRun?: () => void;
   height?: string;
   minHeight?: string;
@@ -45,6 +46,8 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
       list.push(StreamLanguage.define(r));
     } else if (language === "sql") {
       list.push(StreamLanguage.define(msSQL));
+    } else if (language === "java") {
+      list.push(StreamLanguage.define(java));
     }
 
     // Run shortcut: Ctrl+Enter, Cmd+Enter, Shift+Enter

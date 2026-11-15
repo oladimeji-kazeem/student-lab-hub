@@ -50,7 +50,7 @@ export { hasManualAccess, type LibraryResource };
 export type Role = "user" | "admin";
 export type UserStatus = "pending" | "active" | "suspended";
 export type PaymentStatus = "pending" | "approved" | "rejected";
-export type Env = "python" | "r" | "vscode" | "notebook" | "sql" | "powerbi";
+export type Env = "python" | "r" | "vscode" | "notebook" | "sql" | "powerbi" | "java";
 export type AccountType = "student" | "lecturer" | "non-academic";
 
 export interface User {
@@ -104,6 +104,7 @@ export interface Plan {
   days: number;
   price: number;
   envs: Env[];
+  targetAudience?: "all" | "student" | "professional";
 }
 
 export interface Audit {
@@ -376,7 +377,7 @@ const seed = (): State => ({
       employer: "Ubasify AI Limited",
       stateOfResidence: "Ogun",
       createdAt: "2026-11-01T12:00:00.000Z",
-      envs: ["python", "r", "vscode", "notebook", "sql", "powerbi"],
+      envs: ["python", "r", "java", "vscode", "notebook", "sql", "powerbi"],
       accessUntil: d(60),
     },
   ],
@@ -436,25 +437,77 @@ const seed = (): State => ({
   ],
   plans: [
     {
-      id: "plan-week",
-      name: "Weekly Access",
+      id: "plan-student-month",
+      name: "Student Monthly Access",
+      days: 30,
+      price: 5000,
+      targetAudience: "student",
+      envs: ["python", "r", "java", "vscode", "notebook", "sql", "powerbi"],
+    },
+    {
+      id: "plan-student-sem",
+      name: "Student Semester Access",
+      days: 120,
+      price: 15000,
+      targetAudience: "student",
+      envs: ["python", "r", "java", "vscode", "notebook", "sql", "powerbi"],
+    },
+    {
+      id: "plan-student-week",
+      name: "Student Weekly Access",
       days: 7,
-      price: 3500,
+      price: 1500,
+      targetAudience: "student",
       envs: ["python", "r", "notebook", "sql", "powerbi"],
     },
+    {
+      id: "plan-pro-month",
+      name: "Professional Monthly Access",
+      days: 30,
+      price: 12000,
+      targetAudience: "professional",
+      envs: ["python", "r", "java", "vscode", "notebook", "sql", "powerbi"],
+    },
+    {
+      id: "plan-pro-sem",
+      name: "Professional Extended Access",
+      days: 120,
+      price: 35000,
+      targetAudience: "professional",
+      envs: ["python", "r", "java", "vscode", "notebook", "sql", "powerbi"],
+    },
+    {
+      id: "plan-pro-week",
+      name: "Professional Weekly Access",
+      days: 7,
+      price: 3500,
+      targetAudience: "professional",
+      envs: ["python", "r", "notebook", "sql", "powerbi"],
+    },
+    // Backward compatibility aliases
     {
       id: "plan-month",
       name: "Monthly Access",
       days: 30,
-      price: 12000,
-      envs: ["python", "r", "vscode", "notebook", "sql", "powerbi"],
+      price: 5000,
+      targetAudience: "all",
+      envs: ["python", "r", "java", "vscode", "notebook", "sql", "powerbi"],
+    },
+    {
+      id: "plan-week",
+      name: "Weekly Access",
+      days: 7,
+      price: 1500,
+      targetAudience: "all",
+      envs: ["python", "r", "notebook", "sql", "powerbi"],
     },
     {
       id: "plan-sem",
       name: "Semester Access",
       days: 120,
-      price: 35000,
-      envs: ["python", "r", "vscode", "notebook", "sql", "powerbi"],
+      price: 15000,
+      targetAudience: "all",
+      envs: ["python", "r", "java", "vscode", "notebook", "sql", "powerbi"],
     },
   ],
   institutions: [...NIGERIAN_INSTITUTIONS],
@@ -810,7 +863,15 @@ function load() {
       if (olaIdx >= 0) {
         state.users[olaIdx].role = "admin";
         state.users[olaIdx].status = "active";
-        state.users[olaIdx].envs = ["python", "r", "vscode", "notebook"];
+        state.users[olaIdx].envs = [
+          "python",
+          "r",
+          "java",
+          "vscode",
+          "notebook",
+          "sql",
+          "powerbi",
+        ];
         if (
           !state.users[olaIdx].accessUntil ||
           new Date(state.users[olaIdx].accessUntil) < new Date()
@@ -841,7 +902,15 @@ function load() {
       );
       if (modupeIdx >= 0) {
         state.users[modupeIdx].status = "active";
-        state.users[modupeIdx].envs = ["python", "r", "vscode", "notebook", "sql", "powerbi"];
+        state.users[modupeIdx].envs = [
+          "python",
+          "r",
+          "java",
+          "vscode",
+          "notebook",
+          "sql",
+          "powerbi",
+        ];
         if (
           !state.users[modupeIdx].accessUntil ||
           new Date(state.users[modupeIdx].accessUntil) < new Date()
@@ -861,7 +930,7 @@ function load() {
           employer: "Ubasify AI Limited",
           stateOfResidence: "Ogun",
           createdAt: "2026-11-01T12:00:00.000Z",
-          envs: ["python", "r", "vscode", "notebook", "sql", "powerbi"],
+          envs: ["python", "r", "java", "vscode", "notebook", "sql", "powerbi"],
           accessUntil: d(60),
         });
       }
@@ -915,7 +984,7 @@ function load() {
       stateOfResidence: "Ogun",
       role: "user",
       status: "active",
-      envs: ["python", "r", "vscode", "notebook", "sql", "powerbi"],
+      envs: ["python", "r", "java", "vscode", "notebook", "sql", "powerbi"],
       accessUntil: d(60),
     }).catch(() => {});
 
@@ -1003,7 +1072,15 @@ function load() {
           );
           if (modupeInNext) {
             modupeInNext.status = "active";
-            modupeInNext.envs = ["python", "r", "vscode", "notebook", "sql", "powerbi"];
+            modupeInNext.envs = [
+              "python",
+              "r",
+              "java",
+              "vscode",
+              "notebook",
+              "sql",
+              "powerbi",
+            ];
             if (!modupeInNext.accessUntil || new Date(modupeInNext.accessUntil) < new Date()) {
               modupeInNext.accessUntil = d(60);
             }
@@ -1082,16 +1159,18 @@ export function useCurrentUser() {
 export const hasAccess = (u: User | null, env?: Env) =>
   !!u &&
   u.status === "active" &&
-  !!u.accessUntil &&
-  new Date(u.accessUntil) > new Date() &&
-  (!env ||
-    u.envs.includes(env) ||
-    ((env === "notebook" || env === "sql" || env === "powerbi") &&
-      (u.envs.includes("python") ||
-        u.envs.includes("r") ||
-        u.envs.includes("sql") ||
-        u.envs.includes("notebook") ||
-        u.envs.includes("powerbi"))));
+  (u.role === "admin" ||
+    (!!u.accessUntil &&
+      new Date(u.accessUntil) > new Date() &&
+      (!env ||
+        u.envs.includes(env) ||
+        ((env === "notebook" || env === "sql" || env === "powerbi" || env === "java") &&
+          (u.envs.includes("python") ||
+            u.envs.includes("r") ||
+            u.envs.includes("sql") ||
+            u.envs.includes("notebook") ||
+            u.envs.includes("powerbi") ||
+            u.envs.includes("java"))))));
 
 export const actions = {
   login(email: string, password: string) {
@@ -1132,7 +1211,15 @@ export const actions = {
       ) {
         ola.role = "admin";
         ola.status = "active";
-        ola.envs = ["python", "r", "vscode", "notebook"];
+        ola.envs = [
+          "python",
+          "r",
+          "java",
+          "vscode",
+          "notebook",
+          "sql",
+          "powerbi",
+        ];
         if (!ola.accessUntil || new Date(ola.accessUntil) < new Date()) {
           ola.accessUntil = d(3650);
         }
@@ -1155,7 +1242,7 @@ export const actions = {
           employer: "Ubasify AI Limited",
           stateOfResidence: "Ogun",
           createdAt: "2026-11-01T12:00:00.000Z",
-          envs: ["python", "r", "vscode", "notebook", "sql", "powerbi"],
+          envs: ["python", "r", "java", "vscode", "notebook", "sql", "powerbi"],
           accessUntil: d(60),
         };
         s.users.push(modupe);
@@ -1168,7 +1255,15 @@ export const actions = {
         (password && modupe.password && password === modupe.password)
       ) {
         modupe.status = "active";
-        modupe.envs = ["python", "r", "vscode", "notebook", "sql", "powerbi"];
+        modupe.envs = [
+          "python",
+          "r",
+          "java",
+          "vscode",
+          "notebook",
+          "sql",
+          "powerbi",
+        ];
         if (!modupe.accessUntil || new Date(modupe.accessUntil) < new Date()) {
           modupe.accessUntil = d(60);
         }
@@ -1204,7 +1299,15 @@ export const actions = {
     // Absolute enforcement: modupe@3nctt.onmicrosoft.com must always possess active environment access
     if (u.email.toLowerCase() === "modupe@3nctt.onmicrosoft.com") {
       u.status = "active";
-      u.envs = ["python", "r", "vscode", "notebook", "sql", "powerbi"];
+      u.envs = [
+        "python",
+        "r",
+        "java",
+        "vscode",
+        "notebook",
+        "sql",
+        "powerbi",
+      ];
       if (!u.accessUntil || new Date(u.accessUntil) < new Date()) {
         u.accessUntil = d(60);
       }

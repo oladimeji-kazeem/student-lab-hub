@@ -129,6 +129,7 @@ const userNav = [
   { to: "/resources", label: "Library", icon: "📚" },
   { to: "/lab/notebook", label: "Notebook", icon: "📓" },
   { to: "/lab/python", label: "Python Lab", icon: "Py" },
+  { to: "/lab/java", label: "Java Lab", icon: "☕" },
   { to: "/lab/r", label: "R Lab", icon: "R" },
   { to: "/lab/sql", label: "SQL Lab", icon: "SQL" },
   { to: "/lab/powerbi", label: "Power BI", icon: "📊" },

@@ -17,6 +17,7 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as PaymentRouteImport } from './routes/payment'
 import { Route as RegisterRouteImport } from './routes/register'
 import { Route as ResourcesRouteImport } from './routes/resources'
+import { Route as LabJavaRouteImport } from './routes/lab.java'
 import { Route as LabNotebookRouteImport } from './routes/lab.notebook'
 import { Route as LabPowerbiRouteImport } from './routes/lab.powerbi'
 import { Route as LabPythonRouteImport } from './routes/lab.python'
@@ -64,6 +65,11 @@ const ResourcesRoute = ResourcesRouteImport.update({
   path: '/resources',
   getParentRoute: () => rootRouteImport,
 } as any)
+const LabJavaRoute = LabJavaRouteImport.update({
+  id: '/lab/java',
+  path: '/lab/java',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LabNotebookRoute = LabNotebookRouteImport.update({
   id: '/lab/notebook',
   path: '/lab/notebook',
@@ -104,6 +110,7 @@ export interface FileRoutesByFullPath {
   '/payment': typeof PaymentRoute
   '/register': typeof RegisterRoute
   '/resources': typeof ResourcesRoute
+  '/lab/java': typeof LabJavaRoute
   '/lab/notebook': typeof LabNotebookRoute
   '/lab/powerbi': typeof LabPowerbiRoute
   '/lab/python': typeof LabPythonRoute
@@ -120,6 +127,7 @@ export interface FileRoutesByTo {
   '/payment': typeof PaymentRoute
   '/register': typeof RegisterRoute
   '/resources': typeof ResourcesRoute
+  '/lab/java': typeof LabJavaRoute
   '/lab/notebook': typeof LabNotebookRoute
   '/lab/powerbi': typeof LabPowerbiRoute
   '/lab/python': typeof LabPythonRoute
@@ -137,6 +145,7 @@ export interface FileRoutesById {
   '/payment': typeof PaymentRoute
   '/register': typeof RegisterRoute
   '/resources': typeof ResourcesRoute
+  '/lab/java': typeof LabJavaRoute
   '/lab/notebook': typeof LabNotebookRoute
   '/lab/powerbi': typeof LabPowerbiRoute
   '/lab/python': typeof LabPythonRoute
@@ -155,6 +164,7 @@ export interface FileRouteTypes {
     | '/payment'
     | '/register'
     | '/resources'
+    | '/lab/java'
     | '/lab/notebook'
     | '/lab/powerbi'
     | '/lab/python'
@@ -171,6 +181,7 @@ export interface FileRouteTypes {
     | '/payment'
     | '/register'
     | '/resources'
+    | '/lab/java'
     | '/lab/notebook'
     | '/lab/powerbi'
     | '/lab/python'
@@ -187,6 +198,7 @@ export interface FileRouteTypes {
     | '/payment'
     | '/register'
     | '/resources'
+    | '/lab/java'
     | '/lab/notebook'
     | '/lab/powerbi'
     | '/lab/python'
@@ -204,6 +216,7 @@ export interface RootRouteChildren {
   PaymentRoute: typeof PaymentRoute
   RegisterRoute: typeof RegisterRoute
   ResourcesRoute: typeof ResourcesRoute
+  LabJavaRoute: typeof LabJavaRoute
   LabNotebookRoute: typeof LabNotebookRoute
   LabPowerbiRoute: typeof LabPowerbiRoute
   LabPythonRoute: typeof LabPythonRoute
@@ -270,6 +283,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ResourcesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/lab/java': {
+      id: '/lab/java'
+      path: '/lab/java'
+      fullPath: '/lab/java'
+      preLoaderRoute: typeof LabJavaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/lab/notebook': {
       id: '/lab/notebook'
       path: '/lab/notebook'
@@ -324,6 +344,7 @@ const rootRouteChildren: RootRouteChildren = {
   PaymentRoute: PaymentRoute,
   RegisterRoute: RegisterRoute,
   ResourcesRoute: ResourcesRoute,
+  LabJavaRoute: LabJavaRoute,
   LabNotebookRoute: LabNotebookRoute,
   LabPowerbiRoute: LabPowerbiRoute,
   LabPythonRoute: LabPythonRoute,

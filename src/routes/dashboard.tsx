@@ -54,6 +54,12 @@ function Dashboard() {
       name: "Python Lab",
       desc: "Python 3 in the browser",
     },
+    {
+      to: "/lab/java" as const,
+      env: "java" as const,
+      name: "Java Programming Lab",
+      desc: "Compile & execute Java 17/21 with OOP, Scanner, Collections & algorithms",
+    },
     { to: "/lab/r" as const, env: "r" as const, name: "R Lab", desc: "R runtime for statistics" },
     {
       to: "/lab/sql" as const,
