@@ -138,6 +138,13 @@ export function SecureEbookReader({ ebookId }: SecureEbookReaderProps) {
       return false;
     };
 
+    const handleDragStart = (e: DragEvent) => {
+      // Prevent dragging images or tables off the page
+      e.preventDefault();
+      triggerWarning("Saving or dragging diagrams, figures, and images is prohibited.");
+      return false;
+    };
+
     const handleKeyDown = (e: KeyboardEvent) => {
       // Prevent Print (Ctrl+P / Cmd+P)
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "p") {
@@ -173,11 +180,13 @@ export function SecureEbookReader({ ebookId }: SecureEbookReaderProps) {
 
     window.addEventListener("contextmenu", handleContextMenu);
     window.addEventListener("copy", handleCopy);
+    window.addEventListener("dragstart", handleDragStart);
     window.addEventListener("keydown", handleKeyDown);
 
     return () => {
       window.removeEventListener("contextmenu", handleContextMenu);
       window.removeEventListener("copy", handleCopy);
+      window.removeEventListener("dragstart", handleDragStart);
       window.removeEventListener("keydown", handleKeyDown);
     };
   }, []);
@@ -552,9 +561,85 @@ export function SecureEbookReader({ ebookId }: SecureEbookReaderProps) {
                   </h1>
                 </header>
 
+                {/* Scoped CSS for DRM Content, Tables, Code Blocks, and Protected Figures */}
+                <style dangerouslySetInnerHTML={{ __html: `
+                  .ebook-content-body table {
+                    width: 100%;
+                    border-collapse: collapse;
+                    margin: 1.5rem 0;
+                    font-size: 0.875rem;
+                    border: 1px solid var(--border, #e2e8f0);
+                    border-radius: 0.5rem;
+                    overflow: hidden;
+                  }
+                  .ebook-content-body th {
+                    background-color: rgba(148, 163, 184, 0.12);
+                    padding: 0.75rem 1rem;
+                    text-align: left;
+                    font-weight: 600;
+                    border-bottom: 1px solid var(--border, #e2e8f0);
+                  }
+                  .ebook-content-body td {
+                    padding: 0.75rem 1rem;
+                    border-bottom: 1px solid var(--border, #e2e8f0);
+                  }
+                  .ebook-content-body tr:last-child td {
+                    border-bottom: none;
+                  }
+                  .ebook-content-body tr:hover {
+                    background-color: rgba(148, 163, 184, 0.05);
+                  }
+                  .ebook-content-body pre {
+                    position: relative;
+                    background-color: #0f172a !important;
+                    color: #f8fafc !important;
+                    padding: 1.25rem;
+                    border-radius: 0.75rem;
+                    overflow-x: auto;
+                    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+                    font-size: 0.85rem;
+                    line-height: 1.6;
+                    margin: 1.5rem 0;
+                    border: 1px solid #1e293b;
+                  }
+                  .ebook-content-body code {
+                    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+                    padding: 0.2rem 0.4rem;
+                    border-radius: 0.25rem;
+                    background-color: rgba(148, 163, 184, 0.15);
+                    font-size: 0.875em;
+                  }
+                  .ebook-content-body pre code {
+                    background-color: transparent !important;
+                    padding: 0;
+                    border-radius: 0;
+                    color: inherit;
+                  }
+                  .ebook-content-body img,
+                  .ebook-content-body figure {
+                    max-width: 100%;
+                    height: auto;
+                    border-radius: 0.75rem;
+                    margin: 1.75rem auto;
+                    display: block;
+                    pointer-events: none;
+                    -webkit-user-drag: none;
+                    user-select: none;
+                    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+                    border: 1px solid var(--border, #e2e8f0);
+                  }
+                  .ebook-content-body figure figcaption {
+                    text-align: center;
+                    font-size: 0.75rem;
+                    color: #64748b;
+                    margin-top: 0.5rem;
+                    font-style: italic;
+                  }
+                `}} />
+
                 {/* Rendered HTML content with scoped DRM styling */}
                 <div
-                  className={`prose ${fontSizeClasses} max-w-none dark:prose-invert leading-relaxed`}
+                  className={`ebook-content-body prose ${fontSizeClasses} max-w-none dark:prose-invert leading-relaxed`}
                   dangerouslySetInnerHTML={{ __html: currentChapter.htmlContent }}
                 />
 
