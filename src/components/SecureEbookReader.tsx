@@ -216,8 +216,8 @@ export function SecureEbookReader({ ebookId }: SecureEbookReaderProps) {
       <div className="container max-w-4xl py-12 text-center">
         <h2 className="text-xl font-bold">Ebook Not Found</h2>
         <p className="text-muted-foreground mt-2">The requested publication does not exist or has been removed.</p>
-        <Button className="mt-4" onClick={() => navigate({ to: "/library" })}>
-          Return to Library
+        <Button className="mt-4" onClick={() => navigate({ to: "/ebooks" })}>
+          Return to Ebooks
         </Button>
       </div>
     );
@@ -286,9 +286,9 @@ export function SecureEbookReader({ ebookId }: SecureEbookReaderProps) {
               <Button
                 variant="outline"
                 className="w-full"
-                onClick={() => navigate({ to: "/library" })}
+                onClick={() => navigate({ to: "/ebooks" })}
               >
-                Back to Library
+                Back to Ebooks
               </Button>
             </div>
           </CardContent>
@@ -323,11 +323,11 @@ export function SecureEbookReader({ ebookId }: SecureEbookReaderProps) {
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => navigate({ to: "/library" })}
+            onClick={() => navigate({ to: "/ebooks" })}
             className="gap-1.5"
           >
             <ArrowLeft className="h-4 w-4" />
-            <span className="hidden sm:inline">Library</span>
+            <span className="hidden sm:inline">Ebooks</span>
           </Button>
           <div className="h-4 w-px bg-border" />
           <div>

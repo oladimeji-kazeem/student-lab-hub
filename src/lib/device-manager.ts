@@ -80,6 +80,8 @@ export function getUserDevices(userId: string): UserDevice[] {
   return all.filter((d) => d.userId === userId);
 }
 
+export const getRegisteredDevices = getUserDevices;
+
 export interface DeviceCheckResult {
   allowed: boolean;
   isRegistered: boolean;
