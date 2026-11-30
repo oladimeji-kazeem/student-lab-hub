@@ -363,6 +363,29 @@ export function getEbookById(ebookId: string): Ebook | undefined {
   return PUBLISHED_EBOOKS.find((b) => b.id === ebookId);
 }
 
+export function isEbookPurchased(ebookId: string, userId: string, user?: any): boolean {
+  // 1. Primary admin or course subscriber automatically has full access
+  if (user?.role === "admin" || user?.email?.toLowerCase() === "olakazeem@gmail.com") {
+    return true;
+  }
+
+  // 2. Direct Ebook purchase record check
+  const purchases = getStoredEbookPurchases();
+  if (purchases.some((p) => p.ebookId === ebookId && p.userId === userId)) {
+    return true;
+  }
+
+  // 3. Subscription course match check
+  const book = PUBLISHED_EBOOKS.find((b) => b.id === ebookId);
+  if (book && user?.approvedCourses) {
+    if (user.approvedCourses.some((c: string) => c.toLowerCase().includes(book.courseCode.toLowerCase().slice(0, 6)))) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
 export function hasPurchasedEbook(userId: string, ebookId: string, user?: any): boolean {
   return isEbookPurchased(ebookId, userId, user);
 }
