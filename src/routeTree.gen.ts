@@ -24,6 +24,7 @@ import { Route as LabPythonRouteImport } from './routes/lab.python'
 import { Route as LabRRouteImport } from './routes/lab.r'
 import { Route as LabSqlRouteImport } from './routes/lab.sql'
 import { Route as LabVscodeRouteImport } from './routes/lab.vscode'
+import { Route as ReaderEbookIdRouteImport } from './routes/reader.$ebookId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -100,6 +101,11 @@ const LabVscodeRoute = LabVscodeRouteImport.update({
   path: '/lab/vscode',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ReaderEbookIdRoute = ReaderEbookIdRouteImport.update({
+  id: '/reader/$ebookId',
+  path: '/reader/$ebookId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -117,6 +123,7 @@ export interface FileRoutesByFullPath {
   '/lab/r': typeof LabRRoute
   '/lab/sql': typeof LabSqlRoute
   '/lab/vscode': typeof LabVscodeRoute
+  '/reader/$ebookId': typeof ReaderEbookIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -134,6 +141,7 @@ export interface FileRoutesByTo {
   '/lab/r': typeof LabRRoute
   '/lab/sql': typeof LabSqlRoute
   '/lab/vscode': typeof LabVscodeRoute
+  '/reader/$ebookId': typeof ReaderEbookIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -152,6 +160,7 @@ export interface FileRoutesById {
   '/lab/r': typeof LabRRoute
   '/lab/sql': typeof LabSqlRoute
   '/lab/vscode': typeof LabVscodeRoute
+  '/reader/$ebookId': typeof ReaderEbookIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -171,6 +180,7 @@ export interface FileRouteTypes {
     | '/lab/r'
     | '/lab/sql'
     | '/lab/vscode'
+    | '/reader/$ebookId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -188,6 +198,7 @@ export interface FileRouteTypes {
     | '/lab/r'
     | '/lab/sql'
     | '/lab/vscode'
+    | '/reader/$ebookId'
   id:
     | '__root__'
     | '/'
@@ -205,6 +216,7 @@ export interface FileRouteTypes {
     | '/lab/r'
     | '/lab/sql'
     | '/lab/vscode'
+    | '/reader/$ebookId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -223,6 +235,7 @@ export interface RootRouteChildren {
   LabRRoute: typeof LabRRoute
   LabSqlRoute: typeof LabSqlRoute
   LabVscodeRoute: typeof LabVscodeRoute
+  ReaderEbookIdRoute: typeof ReaderEbookIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -332,6 +345,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LabVscodeRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/reader/$ebookId': {
+      id: '/reader/$ebookId'
+      path: '/reader/$ebookId'
+      fullPath: '/reader/$ebookId'
+      preLoaderRoute: typeof ReaderEbookIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -351,6 +371,7 @@ const rootRouteChildren: RootRouteChildren = {
   LabRRoute: LabRRoute,
   LabSqlRoute: LabSqlRoute,
   LabVscodeRoute: LabVscodeRoute,
+  ReaderEbookIdRoute: ReaderEbookIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

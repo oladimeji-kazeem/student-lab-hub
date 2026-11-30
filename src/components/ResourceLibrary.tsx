@@ -11,6 +11,8 @@ import {
   type ResourceCategory,
   type CloudProvider,
 } from "@/lib/resources-data";
+import { PUBLISHED_EBOOKS, hasPurchasedEbook, Ebook } from "@/lib/ebook-data";
+import { isEbookSavedOffline } from "@/lib/offline-storage";
 import { Link } from "@tanstack/react-router";
 
 const STORAGE_KEY = "elab_custom_resources_v1";
@@ -263,6 +265,7 @@ export function ResourceLibrary() {
         <div className="flex flex-wrap gap-1.5">
           {[
             { id: "All", label: "All Materials", icon: "📑" },
+            { id: "Ebooks", label: "HTML Ebooks (DRM Protected)", icon: "🔒" },
             { id: "Lab Manuals", label: "Lab Manuals", icon: "🔬" },
             { id: "Textbooks", label: "Course Textbooks", icon: "📖" },
             { id: "Datasets", label: "Class Datasets", icon: "🗄️" },
@@ -322,8 +325,136 @@ export function ResourceLibrary() {
         )}
       </div>
 
+      {/* VIEW 0: HTML EBOOKS (DRM PROTECTED) */}
+      {activeCategory === "Ebooks" && (
+        <div className="space-y-6 mb-8">
+          <div className="rounded-2xl border border-primary/30 bg-primary/5 p-4 sm:p-6 shadow-sm">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="text-2xl">🔒</span>
+                  <h2 className="text-base sm:text-lg font-bold text-foreground">
+                    Interactive HTML Ebooks & DRM Textbooks
+                  </h2>
+                  <Badge variant="outline" className="border-primary text-primary font-mono text-[10px]">
+                    2-Device Limit
+                  </Badge>
+                </div>
+                <p className="mt-1 text-xs text-muted-foreground max-w-2xl leading-relaxed">
+                  Published directly in secure HTML format with complete dynamic figures and interactive code samples.
+                  Read online or download for offline access. Strict DRM protection prevents unauthorized copying, printing, or sharing, and binds your license to a maximum of two (2) verified devices.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                  ✓ Chapter 1 Free Preview
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            {PUBLISHED_EBOOKS.map((book) => {
+              const isPurchased = hasPurchasedEbook(user?.id || "usr_guest", book.id);
+              const isOffline = isEbookSavedOffline(user?.id || "usr_guest", book.id);
+
+              return (
+                <Card
+                  key={book.id}
+                  className="flex flex-col justify-between overflow-hidden border border-border hover:border-primary/50 transition-all shadow-sm group"
+                >
+                  <div>
+                    {/* Cover Header */}
+                    <div className="h-32 bg-gradient-to-br from-slate-900 via-primary/80 to-slate-800 p-4 relative flex flex-col justify-between text-white">
+                      <div className="flex items-center justify-between">
+                        <Badge className="bg-white/20 hover:bg-white/30 text-white backdrop-blur text-[10px]">
+                          {book.courseCode}
+                        </Badge>
+                        <div className="flex items-center gap-1.5">
+                          {isOffline && (
+                            <Badge className="bg-emerald-500 text-white text-[10px]">
+                              Offline Ready
+                            </Badge>
+                          )}
+                          <Badge className="bg-black/40 text-white text-[10px] font-mono">
+                            ₦{book.price.toLocaleString()}
+                          </Badge>
+                        </div>
+                      </div>
+                      <div>
+                        <span className="text-[10px] uppercase tracking-wider text-slate-300 font-semibold">
+                          HTML Electronic Publication
+                        </span>
+                        <h3 className="font-bold text-sm leading-snug line-clamp-2 mt-0.5">
+                          {book.title}
+                        </h3>
+                      </div>
+                    </div>
+
+                    {/* Book Details */}
+                    <div className="p-4 space-y-3">
+                      <div className="flex items-center justify-between text-xs text-muted-foreground">
+                        <span>By: <strong>{book.author}</strong></span>
+                        <span>{book.chapters.length} Chapters</span>
+                      </div>
+
+                      <p className="text-xs text-muted-foreground line-clamp-3 leading-relaxed">
+                        {book.description}
+                      </p>
+
+                      <div className="pt-2 border-t border-border flex items-center justify-between text-[11px] text-muted-foreground">
+                        <span>Published: {book.publishedDate.slice(0, 4)}</span>
+                        <span className="text-primary font-medium">Anti-Copy & Watermarked</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Actions */}
+                  <div className="p-4 pt-0 border-t border-border/50 mt-2 flex items-center gap-2">
+                    <Link
+                      to="/reader/$ebookId"
+                      params={{ ebookId: book.id }}
+                      className="flex-1"
+                    >
+                      <Button
+                        variant={isPurchased ? "default" : "outline"}
+                        className="w-full text-xs font-semibold gap-1.5"
+                      >
+                        {isPurchased ? (
+                          <>
+                            <span>📖 Read Ebook</span>
+                          </>
+                        ) : (
+                          <>
+                            <span>👁️ Free Preview</span>
+                          </>
+                        )}
+                      </Button>
+                    </Link>
+
+                    {!isPurchased && (
+                      <Link
+                        to="/reader/$ebookId"
+                        params={{ ebookId: book.id }}
+                      >
+                        <Button
+                          variant="lime"
+                          className="text-xs font-bold whitespace-nowrap"
+                        >
+                          Buy ₦{book.price.toLocaleString()}
+                        </Button>
+                      </Link>
+                    )}
+                  </div>
+                </Card>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* VIEW 1: REGULAR CATALOG VIEW */}
-      {activeCategory !== "CloudHelper" && (
+      {activeCategory !== "CloudHelper" && activeCategory !== "Ebooks" && (
         <>
           {filteredResources.length === 0 ? (
             <Card className="p-8 text-center border-dashed border-2 border-border/80 my-4">
