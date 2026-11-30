@@ -9,6 +9,7 @@ export const MAX_ALLOWED_DEVICES = 2;
  * Returns a stable unique ID for the current browser/device.
  */
 export function getCurrentDeviceId(): string {
+  if (typeof window === "undefined") return "dev-ssr";
   try {
     let id = localStorage.getItem(DEVICE_ID_KEY);
     if (!id) {
@@ -25,7 +26,7 @@ export function getCurrentDeviceId(): string {
  * Derives a human-readable device & browser label from navigator.userAgent.
  */
 export function getFriendlyDeviceName(): string {
-  if (typeof navigator === "undefined") return "Web Browser";
+  if (typeof navigator === "undefined" || typeof window === "undefined") return "Web Browser";
 
   const ua = navigator.userAgent;
   let browser = "Browser";
@@ -51,6 +52,7 @@ export function getFriendlyDeviceName(): string {
  * Retrieves all registered devices across all users from local store.
  */
 function getAllRegisteredDevices(): UserDevice[] {
+  if (typeof window === "undefined") return [];
   try {
     const raw = localStorage.getItem(USER_DEVICES_STORE_KEY);
     return raw ? JSON.parse(raw) : [];

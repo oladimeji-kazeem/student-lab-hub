@@ -343,6 +343,7 @@ public record StudentRecord(
 const EBOOK_PURCHASES_KEY = "gardialab_ebook_purchases_v1";
 
 export function getStoredEbookPurchases(): EbookPurchase[] {
+  if (typeof window === "undefined") return [];
   try {
     const raw = localStorage.getItem(EBOOK_PURCHASES_KEY);
     return raw ? JSON.parse(raw) : [];
@@ -352,6 +353,7 @@ export function getStoredEbookPurchases(): EbookPurchase[] {
 }
 
 export function saveEbookPurchase(purchase: EbookPurchase): void {
+  if (typeof window === "undefined") return;
   const current = getStoredEbookPurchases();
   const updated = [purchase, ...current.filter((p) => p.id !== purchase.id)];
   localStorage.setItem(EBOOK_PURCHASES_KEY, JSON.stringify(updated));

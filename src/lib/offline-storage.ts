@@ -43,6 +43,7 @@ export interface OfflineEbookManifest {
 }
 
 export function getOfflineManifest(): OfflineEbookManifest[] {
+  if (typeof window === "undefined") return [];
   try {
     const raw = localStorage.getItem(OFFLINE_EBOOKS_INDEX_KEY);
     return raw ? JSON.parse(raw) : [];
@@ -51,7 +52,8 @@ export function getOfflineManifest(): OfflineEbookManifest[] {
   }
 }
 
-export function isEbookSavedOffline(ebookId: string): boolean {
+export function isEbookSavedOffline(ebookId: string, _userId?: string): boolean {
+  if (typeof window === "undefined") return false;
   const manifest = getOfflineManifest();
   return manifest.some((m) => m.ebookId === ebookId);
 }
@@ -59,8 +61,16 @@ export function isEbookSavedOffline(ebookId: string): boolean {
 /**
  * Saves all chapters of an ebook to encrypted local browser storage for offline reading.
  */
-export function saveEbookForOffline(ebookId: string, chapters: EbookChapter[]): boolean {
+export function saveEbookForOffline(
+  ebookIdOrUserId: string,
+  ebookOrChapters: any,
+  maybeChapters?: EbookChapter[]
+): boolean {
+  if (typeof window === "undefined") return false;
   try {
+    const ebookId = typeof ebookOrChapters === "object" && ebookOrChapters?.id ? ebookOrChapters.id : ebookIdOrUserId;
+    const chapters: EbookChapter[] = maybeChapters || (Array.isArray(ebookOrChapters) ? ebookOrChapters : ebookOrChapters?.chapters || []);
+
     const key = getCipherKey(ebookId);
 
     // Save encrypted chapters individually
@@ -90,6 +100,7 @@ export function saveEbookForOffline(ebookId: string, chapters: EbookChapter[]): 
  * Retrieves and decrypts all chapters of an ebook from local browser storage when offline.
  */
 export function getOfflineEbookChapters(ebookId: string): EbookChapter[] | null {
+  if (typeof window === "undefined") return null;
   try {
     if (!isEbookSavedOffline(ebookId)) return null;
 
@@ -122,8 +133,10 @@ export function getOfflineEbookChapters(ebookId: string): EbookChapter[] | null 
 /**
  * Removes an ebook from offline encrypted cache.
  */
-export function removeOfflineEbook(ebookId: string): boolean {
+export function removeOfflineEbook(ebookIdOrUserId: string, maybeEbookId?: string): boolean {
+  if (typeof window === "undefined") return false;
   try {
+    const ebookId = maybeEbookId || ebookIdOrUserId;
     const prefix = `${OFFLINE_CHAPTER_PREFIX}${ebookId}_`;
     const keysToRemove: string[] = [];
 
