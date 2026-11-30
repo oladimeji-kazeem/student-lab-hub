@@ -31,6 +31,7 @@ import { UserManagement } from "@/components/admin/UserManagement";
 import { WebAnalyticsModule } from "@/components/admin/WebAnalyticsModule";
 import { LabAssessmentModule } from "@/components/admin/LabAssessmentModule";
 import { EmailNotificationsModule } from "@/components/admin/EmailNotificationsModule";
+import { AdminEbookManager } from "@/components/admin/AdminEbookManager";
 import { INITIAL_RESOURCES } from "@/lib/resources-data";
 
 export const Route = createFileRoute("/admin")({
@@ -54,6 +55,7 @@ export const Route = createFileRoute("/admin")({
 const tabs = [
   "Overview",
   "Users",
+  "Ebooks",
   "Assessments",
   "Analytics",
   "Catalog",
@@ -115,7 +117,9 @@ function Admin() {
           >
             {t === "Users"
               ? "👥 " + t
-              : t === "Assessments"
+              : t === "Ebooks"
+                ? "🔒 " + t
+                : t === "Assessments"
                 ? "🎓 " + t
                 : t === "Analytics"
                   ? "📊 " + t
@@ -140,6 +144,7 @@ function Admin() {
 
       {tab === "Overview" && <Overview go={setTab} />}
       {tab === "Users" && <UserManagement />}
+      {tab === "Ebooks" && <AdminEbookManager />}
       {tab === "Assessments" && <LabAssessmentModule />}
       {tab === "Analytics" && <WebAnalyticsModule />}
       {tab === "Catalog" && <CatalogManager />}
