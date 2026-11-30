@@ -26,43 +26,55 @@ export function EbooksModule() {
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedCourse, setSelectedCourse] = useState<string>("All");
   const [viewFilter, setViewFilter] = useState<"all" | "purchased" | "offline">("all");
-  const [userDevices, setUserDevices] = useState<ReturnType<typeof getRegisteredDevices>>([]);
+  const [userDevices, setUserDevices] = useState<any[]>([]);
 
   const currentUserId = user?.id || "usr_guest";
 
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      setUserDevices(getRegisteredDevices(currentUserId));
+    try {
+      if (typeof window !== "undefined") {
+        setUserDevices(getRegisteredDevices(currentUserId));
+      }
+    } catch (e) {
+      // ignore
     }
   }, [currentUserId]);
 
   const filteredBooks = PUBLISHED_EBOOKS.filter((book) => {
-    const isPurchased = hasPurchasedEbook(currentUserId, book.id, user);
-    const isOffline = isEbookSavedOffline(book.id, currentUserId);
+    try {
+      const isPurchased = hasPurchasedEbook(currentUserId, book.id, user);
+      const isOffline = isEbookSavedOffline(book.id, currentUserId);
 
-    if (viewFilter === "purchased" && !isPurchased) return false;
-    if (viewFilter === "offline" && !isOffline) return false;
+      if (viewFilter === "purchased" && !isPurchased) return false;
+      if (viewFilter === "offline" && !isOffline) return false;
 
-    if (selectedCourse !== "All" && !book.courseCode.toLowerCase().includes(selectedCourse.toLowerCase())) {
-      return false;
+      if (selectedCourse !== "All" && !book.courseCode.toLowerCase().includes(selectedCourse.toLowerCase())) {
+        return false;
+      }
+
+      if (searchTerm.trim()) {
+        const q = searchTerm.toLowerCase();
+        const match =
+          book.title.toLowerCase().includes(q) ||
+          book.author.toLowerCase().includes(q) ||
+          book.description.toLowerCase().includes(q) ||
+          book.courseCode.toLowerCase().includes(q);
+        if (!match) return false;
+      }
+
+      return true;
+    } catch {
+      return true;
     }
-
-    if (searchTerm.trim()) {
-      const q = searchTerm.toLowerCase();
-      const match =
-        book.title.toLowerCase().includes(q) ||
-        book.author.toLowerCase().includes(q) ||
-        book.description.toLowerCase().includes(q) ||
-        book.courseCode.toLowerCase().includes(q);
-      if (!match) return false;
-    }
-
-    return true;
   });
 
-  const allPurchasedCount = PUBLISHED_EBOOKS.filter((b) =>
-    hasPurchasedEbook(currentUserId, b.id, user)
-  ).length;
+  const allPurchasedCount = PUBLISHED_EBOOKS.filter((b) => {
+    try {
+      return hasPurchasedEbook(currentUserId, b.id, user);
+    } catch {
+      return false;
+    }
+  }).length;
 
   return (
     <AppShell title="Interactive HTML Ebooks & DRM Publications">
