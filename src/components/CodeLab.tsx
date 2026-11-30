@@ -13,7 +13,6 @@ import {
   parseUploadedNotebookOrScript,
 } from "@/lib/code-export";
 import { LAB_TEMPLATES } from "@/lib/ml-templates";
-import { LabPracticePanel } from "@/components/LabPracticePanel";
 import { CloudDriveImportModal } from "@/components/CloudDriveImportModal";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -737,19 +736,6 @@ export function CodeLab({
             </div>
           )}
         </div>
-
-        {/* Course Lab Practical Assessment & Auto-Grading Panel */}
-        <LabPracticePanel
-          kernel={env}
-          currentCode={code}
-          currentOutput={out}
-          currentPlots={plots}
-          onLoadStarter={(asg) => {
-            setCode(asg.starterCode);
-            setOut("");
-            setPlots([]);
-          }}
-        />
 
         {/* Live WASM Asset Download Progress Bar (When downloading over network) */}
         {isDownloadingWasm && (
