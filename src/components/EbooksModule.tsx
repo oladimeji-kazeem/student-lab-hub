@@ -17,30 +17,62 @@ import {
 } from "lucide-react";
 import { AppShell, Button, Card, Badge } from "@/components/ui-kit";
 import { useCurrentUser } from "@/lib/store";
-import { PUBLISHED_EBOOKS, hasPurchasedEbook, Ebook } from "@/lib/ebook-data";
+import {
+  getAllEbooks,
+  syncEbooksWithSupabase,
+  syncEbookPurchasesWithSupabase,
+  hasPurchasedEbook,
+  type Ebook,
+} from "@/lib/ebook-data";
 import { isEbookSavedOffline } from "@/lib/offline-storage";
-import { getRegisteredDevices, MAX_ALLOWED_DEVICES } from "@/lib/device-manager";
+import {
+  getRegisteredDevices,
+  syncUserDevicesWithSupabase,
+  MAX_ALLOWED_DEVICES,
+} from "@/lib/device-manager";
 
 export function EbooksModule() {
   const user = useCurrentUser();
+  const [ebooks, setEbooks] = useState<Ebook[]>(() => getAllEbooks());
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedCourse, setSelectedCourse] = useState<string>("All");
   const [viewFilter, setViewFilter] = useState<"all" | "purchased" | "offline">("all");
   const [userDevices, setUserDevices] = useState<any[]>([]);
+  const [, setSyncTick] = useState(0);
 
   const currentUserId = user?.id || "usr_guest";
 
   useEffect(() => {
-    try {
-      if (typeof window !== "undefined") {
+    let active = true;
+    if (typeof window !== "undefined") {
+      try {
         setUserDevices(getRegisteredDevices(currentUserId));
+      } catch {
+        // ignore
       }
-    } catch (e) {
-      // ignore
+
+      // Synchronize ebooks, purchases, and registered devices with Supabase
+      Promise.all([
+        syncEbooksWithSupabase(),
+        syncEbookPurchasesWithSupabase(currentUserId),
+        syncUserDevicesWithSupabase(currentUserId),
+      ])
+        .then(([syncedBooks, , syncedDevices]) => {
+          if (!active) return;
+          if (syncedBooks.length > 0) setEbooks(syncedBooks);
+          setUserDevices(syncedDevices);
+          setSyncTick((n) => n + 1);
+        })
+        .catch(() => {
+          // Graceful offline fallback
+        });
     }
+    return () => {
+      active = false;
+    };
   }, [currentUserId]);
 
-  const filteredBooks = PUBLISHED_EBOOKS.filter((book) => {
+  const filteredBooks = ebooks.filter((book) => {
     try {
       const isPurchased = hasPurchasedEbook(currentUserId, book.id, user);
       const isOffline = isEbookSavedOffline(book.id, currentUserId);
@@ -68,7 +100,7 @@ export function EbooksModule() {
     }
   });
 
-  const allPurchasedCount = PUBLISHED_EBOOKS.filter((b) => {
+  const allPurchasedCount = ebooks.filter((b) => {
     try {
       return hasPurchasedEbook(currentUserId, b.id, user);
     } catch {
@@ -129,7 +161,7 @@ export function EbooksModule() {
                 : "text-muted-foreground hover:text-foreground"
             }`}
           >
-            All Publications ({PUBLISHED_EBOOKS.length})
+            All Publications ({ebooks.length})
           </button>
           <button
             type="button"

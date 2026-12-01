@@ -2,17 +2,22 @@ import React, { useState, useEffect } from "react";
 import { toast } from "sonner";
 import { Card, Badge, Button, Input, Field } from "@/components/ui-kit";
 import {
-  PUBLISHED_EBOOKS,
+  getAllEbooks,
+  syncEbooksWithSupabase,
+  publishEbook,
   getStoredEbookPurchases,
+  syncEbookPurchasesWithSupabase,
   saveEbookPurchase,
-  recordEbookPurchase,
-  Ebook,
-  EbookChapter,
-  EbookPurchase,
+  revokeEbookPurchase,
+  type Ebook,
+  type EbookChapter,
+  type EbookPurchase,
+  type UserDevice,
 } from "@/lib/ebook-data";
 import {
   getUserDevices,
-  deregisterDevice,
+  syncUserDevicesWithSupabase,
+  deregisterDeviceAsync,
   MAX_ALLOWED_DEVICES,
 } from "@/lib/device-manager";
 import { useStore, formatNaira } from "@/lib/store";
@@ -37,24 +42,10 @@ import {
 
 export function AdminEbookManager() {
   const users = useStore((s) => s.users);
-  const [ebooks, setEbooks] = useState<Ebook[]>(() => {
-    if (typeof window !== "undefined") {
-      try {
-        const stored = localStorage.getItem("gardialab_custom_ebooks_v1");
-        if (stored) {
-          const parsed = JSON.parse(stored);
-          return [...PUBLISHED_EBOOKS, ...parsed];
-        }
-      } catch (e) {
-        // ignore
-      }
-    }
-    return PUBLISHED_EBOOKS;
-  });
-
-  const [purchases, setPurchases] = useState<EbookPurchase[]>(() => {
-    return getStoredEbookPurchases();
-  });
+  const [ebooks, setEbooks] = useState<Ebook[]>(() => getAllEbooks());
+  const [purchases, setPurchases] = useState<EbookPurchase[]>(() => getStoredEbookPurchases());
+  const [allDevices, setAllDevices] = useState<UserDevice[]>([]);
+  const [syncing, setSyncing] = useState(false);
 
   const [activeSubTab, setActiveSubTab] = useState<"catalog" | "purchases" | "devices" | "publish">("catalog");
   const [searchTerm, setSearchTerm] = useState("");
@@ -79,12 +70,32 @@ export function AdminEbookManager() {
   const [grantUserId, setGrantUserId] = useState(users[0]?.id || "");
   const [grantEbookId, setGrantEbookId] = useState(ebooks[0]?.id || "");
 
-  // Sync purchases from storage
-  const refreshPurchases = () => {
-    setPurchases(getStoredEbookPurchases());
+  // Sync live ebooks, purchases, and registered devices from Supabase
+  const refreshAllFromSupabase = async () => {
+    setSyncing(true);
+    try {
+      const [remoteBooks, remotePurchases, remoteDevices] = await Promise.all([
+        syncEbooksWithSupabase(),
+        syncEbookPurchasesWithSupabase(),
+        syncUserDevicesWithSupabase(),
+      ]);
+      if (remoteBooks.length > 0) setEbooks(remoteBooks);
+      setPurchases(remotePurchases);
+      setAllDevices(remoteDevices);
+    } finally {
+      setSyncing(false);
+    }
   };
 
-  const handlePublishEbook = (e: React.FormEvent) => {
+  useEffect(() => {
+    void refreshAllFromSupabase();
+  }, []);
+
+  const refreshPurchases = () => {
+    void refreshAllFromSupabase();
+  };
+
+  const handlePublishEbook = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim() || !author.trim() || !courseCode.trim() || !chapter1Title.trim() || !chapter1Html.trim()) {
       toast.error("Please fill in Title, Author, Course Code, and at least Chapter 1 content.");
@@ -134,15 +145,13 @@ export function AdminEbookManager() {
     const updated = [newEbook, ...ebooks];
     setEbooks(updated);
 
-    // Save custom ebooks to localStorage
-    try {
-      const customOnly = updated.filter((b) => b.id.startsWith("ebk-custom-"));
-      localStorage.setItem("gardialab_custom_ebooks_v1", JSON.stringify(customOnly));
-    } catch {
-      // ignore
+    const syncedOk = await publishEbook(newEbook);
+    if (syncedOk) {
+      toast.success(`Published ebook "${title}" to Supabase database!`);
+    } else {
+      toast.success(`Published ebook "${title}" locally (will sync to database when online).`);
     }
 
-    toast.success(`Published ebook "${title}" successfully!`);
     // Reset Form
     setTitle("");
     setAuthor("");
@@ -174,32 +183,57 @@ export function AdminEbookManager() {
       reference: `ADMIN-GRANT-${Date.now().toString(36).toUpperCase()}`,
     };
 
-    saveEbookPurchase(purchase);
-    refreshPurchases();
+    saveEbookPurchase(purchase, true);
+    setPurchases((prev) => [
+      purchase,
+      ...prev.filter((p) => !(p.userId === purchase.userId && p.ebookId === purchase.ebookId)),
+    ]);
     toast.success(`Granted full access for "${targetBook?.title}" to ${targetUser?.name || grantUserId}!`);
   };
 
-  const handleRevokePurchase = (purchaseId: string) => {
+  const handleRevokePurchase = async (purchaseId: string) => {
     try {
-      const all = getStoredEbookPurchases().filter((p) => p.id !== purchaseId);
-      localStorage.setItem("gardialab_ebook_purchases_v1", JSON.stringify(all));
-      refreshPurchases();
-      toast.success("Ebook access record revoked.");
+      await revokeEbookPurchase(purchaseId);
+      setPurchases((prev) => prev.filter((p) => p.id !== purchaseId));
+      toast.success("Ebook access record revoked in database.");
     } catch {
       toast.error("Failed to revoke access.");
     }
   };
 
-  // Compile all registered devices across students
+  const handleDeregisterStudentDevice = async (userId: string, userName: string, deviceId: string) => {
+    await deregisterDeviceAsync(userId, deviceId);
+    setAllDevices((prev) => prev.filter((d) => !(d.userId === userId && d.deviceId === deviceId)));
+    toast.success(`Deregistered device for ${userName}`);
+  };
+
+  // Compile all registered devices across students (live Supabase + local fallback)
   const studentDevices = React.useMemo(() => {
-    return users.map((u) => {
-      const devices = getUserDevices(u.id);
+    const grouped = new Map<string, UserDevice[]>();
+    const sourceDevices =
+      allDevices.length > 0
+        ? allDevices
+        : users.flatMap((u) => getUserDevices(u.id));
+
+    for (const dev of sourceDevices) {
+      const list = grouped.get(dev.userId) || [];
+      list.push(dev);
+      grouped.set(dev.userId, list);
+    }
+
+    return Array.from(grouped.entries()).map(([uid, devices]) => {
+      const matchedUser = users.find((u) => u.id === uid);
       return {
-        user: u,
+        user: matchedUser || {
+          id: uid,
+          name: uid === "usr_guest" ? "Guest Reader" : uid,
+          email: "Unmatched account",
+          matricNumber: undefined,
+        },
         devices,
       };
-    }).filter((item) => item.devices.length > 0);
-  }, [users]);
+    });
+  }, [users, allDevices]);
 
   // Total ebook revenue
   const totalRevenue = purchases.reduce((sum, p) => sum + p.amount, 0);
@@ -556,10 +590,9 @@ export function AdminEbookManager() {
                           <Button
                             size="sm"
                             variant="outline"
-                            onClick={() => {
-                              deregisterDevice(user.id, dev.deviceId);
-                              toast.success(`Deregistered device for ${user.name}`);
-                            }}
+                            onClick={() =>
+                              void handleDeregisterStudentDevice(user.id, user.name, dev.deviceId)
+                            }
                             className="text-[11px] text-destructive hover:bg-destructive/10"
                           >
                             Deregister

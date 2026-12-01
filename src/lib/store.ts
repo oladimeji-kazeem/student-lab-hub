@@ -1383,6 +1383,9 @@ export const actions = {
       currentRole: u.currentRole,
       employer: u.employer,
       stateOfResidence: u.stateOfResidence,
+      matricNumber: u.matricNumber,
+      approvedCourses: u.approvedCourses,
+      approvedManuals: u.approvedManuals,
       role: u.role,
       status: u.status,
       envs: u.envs,
@@ -1440,6 +1443,12 @@ export const actions = {
       payerName: newPayment.payerName,
       note: newPayment.note,
       status: newPayment.status,
+      courseCode: newPayment.courseCode,
+      manualId: newPayment.manualId,
+      manualTitle: newPayment.manualTitle,
+      requestedTools: newPayment.requestedTools,
+      matricNumber: newPayment.matricNumber,
+      approvalScopes: newPayment.approvalScopes,
     }).catch(() => {});
 
     // Scenario 3: When payment form is submitted, send email to info@ai-gardia.com copying olakazeem@gmail.com and the user email
@@ -1552,6 +1561,9 @@ export const actions = {
             currentRole: updatedUser.currentRole,
             employer: updatedUser.employer,
             stateOfResidence: updatedUser.stateOfResidence,
+            matricNumber: updatedUser.matricNumber,
+            approvedCourses: updatedUser.approvedCourses,
+            approvedManuals: updatedUser.approvedManuals,
             role: updatedUser.role,
             status: updatedUser.status,
             envs: updatedUser.envs,
@@ -1585,6 +1597,12 @@ export const actions = {
         payerName: p.payerName,
         note: p.note,
         status: approve ? "approved" : "rejected",
+        courseCode: p.courseCode,
+        manualId: p.manualId,
+        manualTitle: p.manualTitle,
+        requestedTools: p.requestedTools,
+        matricNumber: p.matricNumber,
+        approvalScopes: p.approvalScopes,
       }).catch(() => {});
 
       return log(
@@ -1622,6 +1640,9 @@ export const actions = {
           currentRole: u.currentRole,
           employer: u.employer,
           stateOfResidence: u.stateOfResidence,
+          matricNumber: u.matricNumber,
+          approvedCourses: u.approvedCourses,
+          approvedManuals: u.approvedManuals,
           role: u.role,
           status: u.status,
           envs: u.envs,

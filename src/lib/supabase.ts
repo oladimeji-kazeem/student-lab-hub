@@ -305,6 +305,9 @@ export async function syncUserToSupabase(user: {
   currentRole?: string;
   employer?: string;
   stateOfResidence?: string;
+  matricNumber?: string;
+  approvedCourses?: string[];
+  approvedManuals?: string[];
   role: string;
   status: string;
   envs: string[];
@@ -324,6 +327,9 @@ export async function syncUserToSupabase(user: {
         current_role: user.currentRole,
         employer: user.employer,
         state_of_residence: user.stateOfResidence,
+        matric_number: user.matricNumber ?? null,
+        approved_courses: user.approvedCourses ?? [],
+        approved_manuals: user.approvedManuals ?? [],
         role: user.role,
         status: user.status,
         envs: user.envs,
@@ -354,6 +360,12 @@ export async function syncPaymentToSupabase(payment: {
   payerName: string;
   note?: string;
   status: string;
+  courseCode?: string;
+  manualId?: string;
+  manualTitle?: string;
+  requestedTools?: string[];
+  matricNumber?: string;
+  approvalScopes?: string[];
 }) {
   try {
     const safeRef =
@@ -377,6 +389,7 @@ export async function syncPaymentToSupabase(payment: {
             role: "user",
             status: "pending",
             account_type: "student",
+            matric_number: payment.matricNumber ?? null,
             envs: [],
           },
           { onConflict: "id" },
@@ -396,6 +409,12 @@ export async function syncPaymentToSupabase(payment: {
         payer_name: payment.payerName,
         note: payment.note,
         status: payment.status,
+        course_code: payment.courseCode ?? null,
+        manual_id: payment.manualId ?? null,
+        manual_title: payment.manualTitle ?? null,
+        requested_tools: payment.requestedTools ?? [],
+        matric_number: payment.matricNumber ?? null,
+        approval_scopes: payment.approvalScopes ?? [],
         created_at: new Date().toISOString(),
       },
       { onConflict: "id" },
@@ -667,6 +686,9 @@ export async function getUsersFromSupabase(): Promise<any[]> {
         currentRole: u.current_role,
         employer: u.employer,
         stateOfResidence: u.state_of_residence,
+        matricNumber: u.matric_number ?? undefined,
+        approvedCourses: u.approved_courses || [],
+        approvedManuals: u.approved_manuals || [],
         createdAt: u.created_at,
         accessUntil: u.access_until,
         envs: u.envs || [],
@@ -700,6 +722,12 @@ export async function getPaymentsFromSupabase(): Promise<any[]> {
         payerName: p.payer_name,
         note: p.note,
         status: p.status,
+        courseCode: p.course_code ?? undefined,
+        manualId: p.manual_id ?? undefined,
+        manualTitle: p.manual_title ?? undefined,
+        requestedTools: p.requested_tools || [],
+        matricNumber: p.matric_number ?? undefined,
+        approvalScopes: p.approval_scopes || [],
         createdAt: p.created_at,
         reviewedAt: p.reviewed_at,
         adminNote: p.admin_note,
@@ -710,5 +738,369 @@ export async function getPaymentsFromSupabase(): Promise<any[]> {
   }
   return [];
 }
+
+// ==============================================================================
+// HTML EBOOKS, CHAPTERS, PURCHASES & 2-DEVICE DRM SYNC
+// ==============================================================================
+
+export interface SupabaseEbookChapter {
+  id: string;
+  title: string;
+  order: number;
+  readTimeMinutes: number;
+  isFreePreview?: boolean;
+  htmlContent: string;
+}
+
+export interface SupabaseEbook {
+  id: string;
+  title: string;
+  author: string;
+  authorTitle: string;
+  courseCode: string;
+  category: "Textbooks" | "Lab Manuals" | "Monographs" | "Lecture Series";
+  description: string;
+  coverGradient: string;
+  coverIcon: string;
+  price: number;
+  publishedDate: string;
+  totalPages: number;
+  chapters: SupabaseEbookChapter[];
+  previewChapterId: string;
+}
+
+export interface SupabaseEbookPurchase {
+  id: string;
+  userId: string;
+  ebookId: string;
+  purchasedAt: string;
+  amount: number;
+  reference: string;
+}
+
+export interface SupabaseUserDevice {
+  deviceId: string;
+  userId: string;
+  deviceName: string;
+  deviceType?: "desktop" | "mobile" | "tablet";
+  ipAddress?: string;
+  registeredAt: string;
+  lastActiveAt: string;
+}
+
+/**
+ * Fetch all published Ebooks and their Chapters from Supabase
+ */
+export async function getEbooksFromSupabase(): Promise<SupabaseEbook[]> {
+  try {
+    const { data: ebookRows, error: ebookErr } = await supabase
+      .from("ebooks")
+      .select("*")
+      .order("created_at", { ascending: false });
+
+    if (ebookErr || !ebookRows || ebookRows.length === 0) {
+      return [];
+    }
+
+    const { data: chapterRows } = await supabase
+      .from("ebook_chapters")
+      .select("*")
+      .order("chapter_order", { ascending: true });
+
+    const chaptersByBook = new Map<string, SupabaseEbookChapter[]>();
+    (chapterRows || []).forEach((ch: any) => {
+      const list = chaptersByBook.get(ch.ebook_id) || [];
+      list.push({
+        id: ch.id,
+        title: ch.title,
+        order: ch.chapter_order,
+        readTimeMinutes: ch.read_time_minutes || 15,
+        isFreePreview: Boolean(ch.is_free_preview),
+        htmlContent: ch.html_content,
+      });
+      chaptersByBook.set(ch.ebook_id, list);
+    });
+
+    return ebookRows.map((b: any) => {
+      const chapters = chaptersByBook.get(b.id) || [];
+      return {
+        id: b.id,
+        title: b.title,
+        author: b.author,
+        authorTitle: b.author_title || "",
+        courseCode: b.course_code,
+        category: b.category || "Textbooks",
+        description: b.description || "",
+        coverGradient: b.cover_gradient || "from-emerald-700 to-teal-900",
+        coverIcon: b.cover_icon || "📖",
+        price: Number(b.price) || 0,
+        publishedDate: b.published_date || new Date().toISOString().slice(0, 10),
+        totalPages: b.total_pages || 100,
+        previewChapterId: b.preview_chapter_id || chapters[0]?.id || "",
+        chapters,
+      };
+    });
+  } catch (err) {
+    console.warn("Supabase getEbooks error:", err);
+    return [];
+  }
+}
+
+/**
+ * Upsert an Ebook and all its Chapters into Supabase
+ */
+export async function upsertEbookToSupabase(ebook: SupabaseEbook): Promise<boolean> {
+  try {
+    const { error: bookErr } = await supabase.from("ebooks").upsert(
+      {
+        id: ebook.id,
+        title: ebook.title,
+        author: ebook.author,
+        author_title: ebook.authorTitle || "",
+        course_code: ebook.courseCode,
+        category: ebook.category,
+        description: ebook.description,
+        cover_gradient: ebook.coverGradient,
+        cover_icon: ebook.coverIcon,
+        price: ebook.price,
+        published_date: ebook.publishedDate,
+        total_pages: ebook.totalPages,
+        preview_chapter_id: ebook.previewChapterId,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "id" },
+    );
+
+    if (bookErr) {
+      console.warn("Supabase upsertEbook notice:", bookErr.message);
+      return false;
+    }
+
+    if (ebook.chapters && ebook.chapters.length > 0) {
+      const chapterPayloads = ebook.chapters.map((ch) => ({
+        id: ch.id,
+        ebook_id: ebook.id,
+        title: ch.title,
+        chapter_order: ch.order,
+        read_time_minutes: ch.readTimeMinutes || 15,
+        is_free_preview: Boolean(ch.isFreePreview),
+        html_content: ch.htmlContent,
+        updated_at: new Date().toISOString(),
+      }));
+
+      const { error: chErr } = await supabase
+        .from("ebook_chapters")
+        .upsert(chapterPayloads, { onConflict: "id" });
+
+      if (chErr) {
+        console.warn("Supabase upsertEbookChapters notice:", chErr.message);
+      }
+    }
+
+    return true;
+  } catch (err) {
+    console.warn("Supabase upsertEbook failed:", err);
+    return false;
+  }
+}
+
+/**
+ * Delete an Ebook from Supabase (cascades chapters and purchases)
+ */
+export async function deleteEbookFromSupabase(ebookId: string): Promise<boolean> {
+  try {
+    const { error } = await supabase.from("ebooks").delete().eq("id", ebookId);
+    if (error) {
+      console.warn("Supabase deleteEbook notice:", error.message);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.warn("Supabase deleteEbook failed:", err);
+    return false;
+  }
+}
+
+/**
+ * Fetch Ebook Purchases from Supabase (all or filtered by userId)
+ */
+export async function getEbookPurchasesFromSupabase(
+  userId?: string,
+): Promise<SupabaseEbookPurchase[]> {
+  try {
+    let query = supabase
+      .from("ebook_purchases")
+      .select("*")
+      .order("purchased_at", { ascending: false });
+
+    if (userId) {
+      query = query.eq("user_id", userId);
+    }
+
+    const { data, error } = await query;
+    if (error || !data) return [];
+
+    return data.map((p: any) => ({
+      id: p.id,
+      userId: p.user_id,
+      ebookId: p.ebook_id,
+      amount: Number(p.amount) || 0,
+      reference: p.reference,
+      purchasedAt: p.purchased_at,
+    }));
+  } catch (err) {
+    console.warn("Supabase getEbookPurchases error:", err);
+    return [];
+  }
+}
+
+/**
+ * Upsert an Ebook Purchase or Admin Grant to Supabase
+ */
+export async function upsertEbookPurchaseToSupabase(
+  purchase: SupabaseEbookPurchase,
+  ebookForEnsure?: SupabaseEbook,
+): Promise<boolean> {
+  try {
+    // Ensure parent ebook exists in DB if provided
+    if (ebookForEnsure) {
+      const { data: existingBook } = await supabase
+        .from("ebooks")
+        .select("id")
+        .eq("id", ebookForEnsure.id)
+        .maybeSingle();
+
+      if (!existingBook) {
+        await upsertEbookToSupabase(ebookForEnsure);
+      }
+    }
+
+    const { error } = await supabase.from("ebook_purchases").upsert(
+      {
+        id: purchase.id,
+        user_id: purchase.userId,
+        ebook_id: purchase.ebookId,
+        amount: purchase.amount,
+        reference: purchase.reference,
+        purchased_at: purchase.purchasedAt,
+      },
+      { onConflict: "user_id,ebook_id" },
+    );
+
+    if (error) {
+      console.warn("Supabase upsertEbookPurchase notice:", error.message);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.warn("Supabase upsertEbookPurchase failed:", err);
+    return false;
+  }
+}
+
+/**
+ * Delete (revoke) an Ebook Purchase from Supabase
+ */
+export async function deleteEbookPurchaseFromSupabase(purchaseId: string): Promise<boolean> {
+  try {
+    const { error } = await supabase.from("ebook_purchases").delete().eq("id", purchaseId);
+    if (error) {
+      console.warn("Supabase deleteEbookPurchase notice:", error.message);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.warn("Supabase deleteEbookPurchase failed:", err);
+    return false;
+  }
+}
+
+/**
+ * Fetch Registered User Devices from Supabase (for 2-device DRM enforcement across devices)
+ */
+export async function getUserDevicesFromSupabase(userId?: string): Promise<SupabaseUserDevice[]> {
+  try {
+    let query = supabase
+      .from("user_devices")
+      .select("*")
+      .order("registered_at", { ascending: true });
+
+    if (userId) {
+      query = query.eq("user_id", userId);
+    }
+
+    const { data, error } = await query;
+    if (error || !data) return [];
+
+    return data.map((d: any) => ({
+      deviceId: d.device_id,
+      userId: d.user_id,
+      deviceName: d.device_name,
+      deviceType: d.device_type || "desktop",
+      ipAddress: d.ip_address ?? undefined,
+      registeredAt: d.registered_at,
+      lastActiveAt: d.last_active_at,
+    }));
+  } catch (err) {
+    console.warn("Supabase getUserDevices error:", err);
+    return [];
+  }
+}
+
+/**
+ * Upsert a Registered User Device into Supabase
+ */
+export async function upsertUserDeviceToSupabase(device: SupabaseUserDevice): Promise<boolean> {
+  try {
+    const { error } = await supabase.from("user_devices").upsert(
+      {
+        id: `${device.userId}_${device.deviceId}`,
+        device_id: device.deviceId,
+        user_id: device.userId,
+        device_name: device.deviceName,
+        device_type: device.deviceType || "desktop",
+        ip_address: device.ipAddress ?? null,
+        registered_at: device.registeredAt,
+        last_active_at: device.lastActiveAt,
+      },
+      { onConflict: "user_id,device_id" },
+    );
+
+    if (error) {
+      console.warn("Supabase upsertUserDevice notice:", error.message);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.warn("Supabase upsertUserDevice failed:", err);
+    return false;
+  }
+}
+
+/**
+ * Deregister a User Device in Supabase
+ */
+export async function deleteUserDeviceFromSupabase(
+  userId: string,
+  deviceId: string,
+): Promise<boolean> {
+  try {
+    const { error } = await supabase
+      .from("user_devices")
+      .delete()
+      .eq("user_id", userId)
+      .eq("device_id", deviceId);
+
+    if (error) {
+      console.warn("Supabase deleteUserDevice notice:", error.message);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.warn("Supabase deleteUserDevice failed:", err);
+    return false;
+  }
+}
+
 
 

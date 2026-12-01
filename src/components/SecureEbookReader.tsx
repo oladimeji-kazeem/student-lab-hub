@@ -28,18 +28,20 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { useCurrentUser } from "@/lib/store";
 import {
   getEbookById,
+  syncEbooksWithSupabase,
+  syncEbookPurchasesWithSupabase,
   hasPurchasedEbook,
   recordEbookPurchase,
-  Ebook,
-  EbookChapter,
+  type Ebook,
+  type EbookChapter,
+  type UserDevice,
 } from "@/lib/ebook-data";
 import {
-  verifyDeviceAccess,
-  deregisterDevice,
-  getRegisteredDevices,
-  UserDevice,
+  verifyDeviceAccessAsync,
+  deregisterDeviceAsync,
   MAX_ALLOWED_DEVICES,
 } from "@/lib/device-manager";
 import {
@@ -55,9 +57,10 @@ interface SecureEbookReaderProps {
 
 export function SecureEbookReader({ ebookId }: SecureEbookReaderProps) {
   const navigate = useNavigate();
+  const storeUser = useCurrentUser();
 
   // Reader settings & state
-  const [ebook, setEbook] = useState<Ebook | null>(null);
+  const [ebook, setEbook] = useState<Ebook | null>(() => getEbookById(ebookId) || null);
   const [currentChapterIndex, setCurrentChapterIndex] = useState(0);
   const [fontSize, setFontSize] = useState<"sm" | "base" | "lg" | "xl">("base");
   const [theme, setTheme] = useState<"light" | "sepia" | "dark">("light");
@@ -68,50 +71,76 @@ export function SecureEbookReader({ ebookId }: SecureEbookReaderProps) {
   const [deviceChecking, setDeviceChecking] = useState(true);
   const [purchased, setPurchased] = useState(false);
   const [copyWarning, setCopyWarning] = useState<string | null>(null);
-  const [watermarkTime, setWatermarkTime] = useState(new Date().toLocaleString());
+  const [watermarkTime, setWatermarkTime] = useState("");
 
-  // Current logged in user details from localStorage
+  // Current logged in user details from app store (with guest fallback)
   const currentUser = React.useMemo(() => {
-    try {
-      const stored = localStorage.getItem("currentUser");
-      if (stored) return JSON.parse(stored);
-    } catch (e) {
-      // ignore
+    if (storeUser) {
+      return {
+        ...storeUser,
+        matricNumber: storeUser.matricNumber || "NO-MATRIC",
+      };
     }
     return {
       id: "usr_guest",
       name: "Guest Reader",
       email: "guest@gardialab.edu",
       matricNumber: "GL-GUEST-001",
+      role: "user" as const,
+      approvedCourses: [] as string[],
     };
-  }, []);
+  }, [storeUser]);
 
-  // 1. Initial Load: Ebook Metadata & Purchase status
+  // 1. Initial Load & Live Supabase Sync: Ebook Metadata, Offline Chapters & Purchase status
   useEffect(() => {
-    const book = getEbookById(ebookId);
-    if (book) {
-      setEbook(book);
-      const isPurchased = hasPurchasedEbook(currentUser.id, book.id);
-      setPurchased(isPurchased);
-      setIsOfflineSaved(isEbookSavedOffline(currentUser.id, book.id));
-    }
-  }, [ebookId, currentUser.id]);
+    let active = true;
+    const applyBook = (book: Ebook | undefined) => {
+      if (!active || !book) return;
+      const offlineChapters = getOfflineEbookChapters(book.id);
+      const resolvedBook =
+        offlineChapters && offlineChapters.length > 0 && (!book.chapters || book.chapters.length === 0)
+          ? { ...book, chapters: offlineChapters }
+          : book;
+      setEbook(resolvedBook);
+      setPurchased(hasPurchasedEbook(currentUser.id, resolvedBook.id, currentUser));
+      setIsOfflineSaved(isEbookSavedOffline(resolvedBook.id, currentUser.id));
+    };
 
-  // 2. Hardware / Device Limit Verification
-  const runDeviceCheck = () => {
+    applyBook(getEbookById(ebookId));
+
+    Promise.all([
+      syncEbooksWithSupabase(),
+      syncEbookPurchasesWithSupabase(currentUser.id),
+    ])
+      .then(([syncedBooks]) => {
+        if (!active) return;
+        const found = syncedBooks.find((b) => b.id === ebookId) || getEbookById(ebookId);
+        applyBook(found);
+      })
+      .catch(() => {
+        // Offline graceful fallback already applied
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [ebookId, currentUser]);
+
+  // 2. Authoritative Hardware / 2-Device Limit Verification (Supabase + Offline Fallback)
+  const runDeviceCheck = async () => {
     setDeviceChecking(true);
-    const result = verifyDeviceAccess(currentUser.id);
-    setActiveDevices(result.activeDevices);
-    if (!result.allowed) {
-      setDeviceBlocked(true);
-    } else {
-      setDeviceBlocked(false);
+    try {
+      const result = await verifyDeviceAccessAsync(currentUser.id);
+      setActiveDevices(result.activeDevices);
+      setDeviceBlocked(!result.allowed);
+    } finally {
+      setDeviceChecking(false);
     }
-    setDeviceChecking(false);
   };
 
   useEffect(() => {
-    runDeviceCheck();
+    setWatermarkTime(new Date().toLocaleString());
+    void runDeviceCheck();
     // Refresh watermark timestamp periodically
     const timer = setInterval(() => {
       setWatermarkTime(new Date().toLocaleString());
@@ -191,10 +220,10 @@ export function SecureEbookReader({ ebookId }: SecureEbookReaderProps) {
     };
   }, []);
 
-  // Handle device deregistration if blocked
-  const handleDeregister = (deviceId: string) => {
-    deregisterDevice(currentUser.id, deviceId);
-    runDeviceCheck();
+  // Handle device deregistration if blocked (syncs deletion to Supabase)
+  const handleDeregister = async (deviceId: string) => {
+    await deregisterDeviceAsync(currentUser.id, deviceId);
+    await runDeviceCheck();
   };
 
   // Handle toggle offline download

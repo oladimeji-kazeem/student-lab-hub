@@ -1,5 +1,13 @@
 // Types and Catalog Data for DRM-Protected HTML Ebooks
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import {
+  getEbooksFromSupabase,
+  upsertEbookToSupabase,
+  deleteEbookFromSupabase,
+  getEbookPurchasesFromSupabase,
+  upsertEbookPurchaseToSupabase,
+  deleteEbookPurchaseFromSupabase,
+} from "./supabase";
 
 export interface EbookChapter {
   id: string;
@@ -40,6 +48,7 @@ export interface UserDevice {
   deviceId: string;
   userId: string;
   deviceName: string;
+  deviceType?: "desktop" | "mobile" | "tablet";
   ipAddress?: string;
   registeredAt: string;
   lastActiveAt: string;
@@ -529,6 +538,142 @@ public class ConcurrencyDemo {
 ];
 
 const EBOOK_PURCHASES_KEY = "gardialab_ebook_purchases_v1";
+const CUSTOM_EBOOKS_KEY = "gardialab_custom_ebooks_v1";
+const SYNCED_EBOOKS_KEY = "gardialab_synced_ebooks_v1";
+
+/**
+ * Returns all available Ebooks (Supabase cached + custom local + built-in catalog)
+ */
+export function getAllEbooks(): Ebook[] {
+  const byId = new Map<string, Ebook>();
+
+  // 1. Built-in seed catalog first
+  for (const book of PUBLISHED_EBOOKS) {
+    byId.set(book.id, book);
+  }
+
+  if (typeof window !== "undefined") {
+    // 2. Supabase-synced catalog overrides / adds remote books
+    try {
+      const syncedRaw = localStorage.getItem(SYNCED_EBOOKS_KEY);
+      if (syncedRaw) {
+        const synced: Ebook[] = JSON.parse(syncedRaw);
+        for (const book of synced) {
+          if (book?.id) byId.set(book.id, book);
+        }
+      }
+    } catch {
+      // ignore
+    }
+
+    // 3. Local custom books (admin-created while offline or pending sync)
+    try {
+      const customRaw = localStorage.getItem(CUSTOM_EBOOKS_KEY);
+      if (customRaw) {
+        const custom: Ebook[] = JSON.parse(customRaw);
+        for (const book of custom) {
+          if (book?.id) byId.set(book.id, book);
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  return Array.from(byId.values());
+}
+
+/**
+ * Fetches ebooks from Supabase, seeds the initial 3 built-in books if missing in DB,
+ * and caches the latest catalog locally for offline access.
+ */
+export async function syncEbooksWithSupabase(): Promise<Ebook[]> {
+  try {
+    const remoteBooks = await getEbooksFromSupabase();
+    const remoteIds = new Set(remoteBooks.map((b) => b.id));
+
+    // Seed any missing built-in ebooks into Supabase so FK constraints for purchases always pass
+    const missingSeeds = PUBLISHED_EBOOKS.filter((b) => !remoteIds.has(b.id));
+    if (missingSeeds.length > 0) {
+      await Promise.all(missingSeeds.map((b) => upsertEbookToSupabase(b)));
+    }
+
+    const byId = new Map<string, Ebook>();
+    for (const book of PUBLISHED_EBOOKS) {
+      byId.set(book.id, book);
+    }
+    for (const book of remoteBooks) {
+      if (book.chapters && book.chapters.length > 0) {
+        byId.set(book.id, book);
+      } else if (!byId.has(book.id)) {
+        byId.set(book.id, book);
+      }
+    }
+
+    const merged = Array.from(byId.values());
+    if (typeof window !== "undefined") {
+      try {
+        localStorage.setItem(SYNCED_EBOOKS_KEY, JSON.stringify(merged));
+      } catch {
+        // ignore quota
+      }
+    }
+    return merged;
+  } catch {
+    return getAllEbooks();
+  }
+}
+
+/**
+ * Publishes a new Ebook (or updates an existing one) to both local cache and Supabase.
+ */
+export async function publishEbook(ebook: Ebook): Promise<boolean> {
+  if (typeof window !== "undefined") {
+    try {
+      const customRaw = localStorage.getItem(CUSTOM_EBOOKS_KEY);
+      const custom: Ebook[] = customRaw ? JSON.parse(customRaw) : [];
+      const updated = [ebook, ...custom.filter((b) => b.id !== ebook.id)];
+      localStorage.setItem(CUSTOM_EBOOKS_KEY, JSON.stringify(updated));
+
+      const syncedRaw = localStorage.getItem(SYNCED_EBOOKS_KEY);
+      const synced: Ebook[] = syncedRaw ? JSON.parse(syncedRaw) : getAllEbooks();
+      const updatedSynced = [ebook, ...synced.filter((b) => b.id !== ebook.id)];
+      localStorage.setItem(SYNCED_EBOOKS_KEY, JSON.stringify(updatedSynced));
+    } catch {
+      // ignore
+    }
+  }
+  return upsertEbookToSupabase(ebook);
+}
+
+/**
+ * Deletes an Ebook from local cache and Supabase.
+ */
+export async function deleteEbook(ebookId: string): Promise<boolean> {
+  if (typeof window !== "undefined") {
+    try {
+      const customRaw = localStorage.getItem(CUSTOM_EBOOKS_KEY);
+      if (customRaw) {
+        const custom: Ebook[] = JSON.parse(customRaw);
+        localStorage.setItem(
+          CUSTOM_EBOOKS_KEY,
+          JSON.stringify(custom.filter((b) => b.id !== ebookId)),
+        );
+      }
+      const syncedRaw = localStorage.getItem(SYNCED_EBOOKS_KEY);
+      if (syncedRaw) {
+        const synced: Ebook[] = JSON.parse(syncedRaw);
+        localStorage.setItem(
+          SYNCED_EBOOKS_KEY,
+          JSON.stringify(synced.filter((b) => b.id !== ebookId)),
+        );
+      }
+    } catch {
+      // ignore
+    }
+  }
+  return deleteEbookFromSupabase(ebookId);
+}
 
 export function getStoredEbookPurchases(): EbookPurchase[] {
   if (typeof window === "undefined") return [];
@@ -540,15 +685,61 @@ export function getStoredEbookPurchases(): EbookPurchase[] {
   }
 }
 
-export function saveEbookPurchase(purchase: EbookPurchase): void {
-  if (typeof window === "undefined") return;
-  const current = getStoredEbookPurchases();
-  const updated = [purchase, ...current.filter((p) => p.id !== purchase.id)];
-  localStorage.setItem(EBOOK_PURCHASES_KEY, JSON.stringify(updated));
+export function saveEbookPurchase(purchase: EbookPurchase, syncRemote = true): void {
+  if (typeof window !== "undefined") {
+    const current = getStoredEbookPurchases();
+    const updated = [
+      purchase,
+      ...current.filter(
+        (p) => p.id !== purchase.id && !(p.userId === purchase.userId && p.ebookId === purchase.ebookId),
+      ),
+    ];
+    localStorage.setItem(EBOOK_PURCHASES_KEY, JSON.stringify(updated));
+  }
+  if (syncRemote) {
+    const book = getEbookById(purchase.ebookId);
+    void upsertEbookPurchaseToSupabase(purchase, book);
+  }
+}
+
+/**
+ * Synchronizes Ebook Purchases / Admin Grants from Supabase into local cache.
+ */
+export async function syncEbookPurchasesWithSupabase(
+  userId?: string,
+): Promise<EbookPurchase[]> {
+  try {
+    const remote = await getEbookPurchasesFromSupabase(userId);
+    if (typeof window !== "undefined") {
+      if (!userId) {
+        // Admin full sync: remote is authoritative
+        localStorage.setItem(EBOOK_PURCHASES_KEY, JSON.stringify(remote));
+        return remote;
+      } else {
+        // Merge this user's remote purchases with other users' local records
+        const local = getStoredEbookPurchases().filter((p) => p.userId !== userId);
+        const merged = [...remote, ...local];
+        localStorage.setItem(EBOOK_PURCHASES_KEY, JSON.stringify(merged));
+        return remote;
+      }
+    }
+    return remote;
+  } catch {
+    const local = getStoredEbookPurchases();
+    return userId ? local.filter((p) => p.userId === userId) : local;
+  }
+}
+
+export async function revokeEbookPurchase(purchaseId: string): Promise<boolean> {
+  if (typeof window !== "undefined") {
+    const filtered = getStoredEbookPurchases().filter((p) => p.id !== purchaseId);
+    localStorage.setItem(EBOOK_PURCHASES_KEY, JSON.stringify(filtered));
+  }
+  return deleteEbookPurchaseFromSupabase(purchaseId);
 }
 
 export function getEbookById(ebookId: string): Ebook | undefined {
-  return PUBLISHED_EBOOKS.find((b) => b.id === ebookId);
+  return getAllEbooks().find((b) => b.id === ebookId);
 }
 
 export function isEbookPurchased(ebookId: string, userId: string, user?: any): boolean {
@@ -564,7 +755,7 @@ export function isEbookPurchased(ebookId: string, userId: string, user?: any): b
   }
 
   // 3. Subscription course match check
-  const book = PUBLISHED_EBOOKS.find((b) => b.id === ebookId);
+  const book = getEbookById(ebookId);
   if (book && user?.approvedCourses) {
     if (user.approvedCourses.some((c: string) => c.toLowerCase().includes(book.courseCode.toLowerCase().slice(0, 6)))) {
       return true;
@@ -587,7 +778,7 @@ export function recordEbookPurchase(userId: string, ebookId: string, amount: num
     amount,
     reference: `REF-EBK-${Math.floor(100000 + Math.random() * 900000)}`,
   };
-  saveEbookPurchase(purchase);
+  saveEbookPurchase(purchase, true);
   return purchase;
 }
 
