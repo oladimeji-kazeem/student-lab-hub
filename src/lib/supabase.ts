@@ -14,11 +14,8 @@ import {
   type Organization,
 } from "./nigerian-academic-data";
 
-export const SUPABASE_URL =
-  import.meta.env.VITE_SUPABASE_URL || "https://egnstirfqhpgzfuezlwo.supabase.co";
-export const SUPABASE_ANON_KEY =
-  import.meta.env.VITE_SUPABASE_ANON_KEY ||
-  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVnbnN0aXJmcWhwZ3pmdWV6bHdvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE4MDIwMTYsImV4cCI6MjEwNzM3ODAxNn0.sRsCxxIQXkSO526tyEkwsg5M0oNsGn58iJ-Z36Vmbl0";
+export const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL || "";
+export const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY || "";
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
@@ -675,7 +672,7 @@ export async function getUsersFromSupabase(): Promise<any[]> {
         id: u.id,
         name: u.name,
         email: u.email,
-        password: "password123", // fallback placeholder for client auth
+        password: "",
         role: u.role || "user",
         status: u.status || "active",
         accountType: u.account_type || "student",
@@ -877,11 +874,25 @@ export async function upsertEbookToSupabase(ebook: SupabaseEbook): Promise<boole
     }
 
     if (ebook.chapters && ebook.chapters.length > 0) {
-      const chapterPayloads = ebook.chapters.map((ch) => ({
+      const keepIds = new Set(ebook.chapters.map((ch) => ch.id));
+      const { data: existingChapters } = await supabase
+        .from("ebook_chapters")
+        .select("id")
+        .eq("ebook_id", ebook.id);
+
+      const staleIds = (existingChapters || [])
+        .map((c: any) => c.id)
+        .filter((id: string) => !keepIds.has(id));
+
+      if (staleIds.length > 0) {
+        await supabase.from("ebook_chapters").delete().in("id", staleIds);
+      }
+
+      const chapterPayloads = ebook.chapters.map((ch, idx) => ({
         id: ch.id,
         ebook_id: ebook.id,
         title: ch.title,
-        chapter_order: ch.order,
+        chapter_order: ch.order || idx + 1,
         read_time_minutes: ch.readTimeMinutes || 15,
         is_free_preview: Boolean(ch.isFreePreview),
         html_content: ch.htmlContent,

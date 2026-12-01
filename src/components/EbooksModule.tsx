@@ -34,19 +34,22 @@ import {
 export function EbooksModule() {
   const user = useCurrentUser();
   const [ebooks, setEbooks] = useState<Ebook[]>(() => getAllEbooks());
+  const [loading, setLoading] = useState<boolean>(true);
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedCourse, setSelectedCourse] = useState<string>("All");
   const [viewFilter, setViewFilter] = useState<"all" | "purchased" | "offline">("all");
   const [userDevices, setUserDevices] = useState<any[]>([]);
   const [, setSyncTick] = useState(0);
 
-  const currentUserId = user?.id || "usr_guest";
+  const currentUserId = user?.id || "";
 
   useEffect(() => {
     let active = true;
     if (typeof window !== "undefined") {
       try {
-        setUserDevices(getRegisteredDevices(currentUserId));
+        if (currentUserId) {
+          setUserDevices(getRegisteredDevices(currentUserId));
+        }
       } catch {
         // ignore
       }
@@ -54,23 +57,35 @@ export function EbooksModule() {
       // Synchronize ebooks, purchases, and registered devices with Supabase
       Promise.all([
         syncEbooksWithSupabase(),
-        syncEbookPurchasesWithSupabase(currentUserId),
-        syncUserDevicesWithSupabase(currentUserId),
+        currentUserId ? syncEbookPurchasesWithSupabase(currentUserId) : Promise.resolve([]),
+        currentUserId ? syncUserDevicesWithSupabase(currentUserId) : Promise.resolve([]),
       ])
         .then(([syncedBooks, , syncedDevices]) => {
           if (!active) return;
-          if (syncedBooks.length > 0) setEbooks(syncedBooks);
+          setEbooks(syncedBooks);
           setUserDevices(syncedDevices);
           setSyncTick((n) => n + 1);
         })
         .catch(() => {
           // Graceful offline fallback
+        })
+        .finally(() => {
+          if (active) setLoading(false);
         });
+    } else {
+      setLoading(false);
     }
     return () => {
       active = false;
     };
   }, [currentUserId]);
+
+  // Dynamically derive available course filters from published ebooks in Supabase
+  const availableCourses = React.useMemo(() => {
+    return Array.from(
+      new Set(ebooks.map((b) => b.courseCode?.trim()).filter(Boolean) as string[]),
+    ).sort();
+  }, [ebooks]);
 
   const filteredBooks = ebooks.filter((book) => {
     try {
@@ -127,8 +142,8 @@ export function EbooksModule() {
               </span>
             </div>
             <p className="text-xs text-muted-foreground max-w-3xl leading-relaxed">
-              Published directly in dynamic, high-performance HTML format with syntax-highlighted code blocks, mathematical equations, and interactive figures.
-              Equipped with forensic watermarking, copy prevention, and a strict 2-device registration license.
+              Published directly in dynamic, high-performance HTML format with syntax-highlighted code blocks, data tables, and interactive figures.
+              Equipped with forensic watermarking, copy prevention, and a strict {MAX_ALLOWED_DEVICES}-device registration license.
             </p>
           </div>
 
@@ -206,15 +221,21 @@ export function EbooksModule() {
             className="rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground focus:outline-none"
           >
             <option value="All">All Courses</option>
-            <option value="GSY303">GSY303 - Gas Technology</option>
-            <option value="CSC201">CSC201 - Java Programming</option>
-            <option value="STA301">STA301 - Econometrics</option>
+            {availableCourses.map((course) => (
+              <option key={course} value={course}>
+                {course}
+              </option>
+            ))}
           </select>
         </div>
       </div>
 
       {/* Publications Grid */}
-      {filteredBooks.length === 0 ? (
+      {loading && ebooks.length === 0 ? (
+        <Card className="p-8 text-center my-4">
+          <div className="text-xs text-muted-foreground">Loading publications from database...</div>
+        </Card>
+      ) : filteredBooks.length === 0 ? (
         <Card className="p-8 text-center border-dashed border-2 my-4">
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-primary/10 text-2xl mb-3">
             📖

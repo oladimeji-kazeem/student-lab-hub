@@ -11,8 +11,6 @@ import {
   type ResourceCategory,
   type CloudProvider,
 } from "@/lib/resources-data";
-import { PUBLISHED_EBOOKS, hasPurchasedEbook, Ebook } from "@/lib/ebook-data";
-import { isEbookSavedOffline } from "@/lib/offline-storage";
 import { Link } from "@tanstack/react-router";
 
 const STORAGE_KEY = "elab_custom_resources_v1";
@@ -314,12 +312,21 @@ export function ResourceLibrary() {
               className="rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground focus:outline-none"
             >
               <option value="All">All Courses</option>
-              <option value="GSY303">GSY303 - Gas Technology</option>
-              <option value="DSA301">DSA301 - Computing & Data Science</option>
-              <option value="CSC301">CSC301 - Database & SQL</option>
-              <option value="STA211">STA211 - Statistics & R</option>
-              <option value="DSA402">DSA402 - Power BI & Analytics</option>
-              <option value="PET301">PET301 - Petroleum Refining</option>
+              {Array.from(
+                new Set(
+                  resources.flatMap((r) =>
+                    r.applicableCourses && r.applicableCourses.length > 0
+                      ? r.applicableCourses
+                      : [r.course],
+                  ).filter(Boolean),
+                ),
+              )
+                .sort()
+                .map((courseName) => (
+                  <option key={courseName} value={courseName}>
+                    {courseName}
+                  </option>
+                ))}
             </select>
             <select
               value={providerFilter}

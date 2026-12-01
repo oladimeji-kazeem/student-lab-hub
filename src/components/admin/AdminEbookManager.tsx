@@ -5,6 +5,7 @@ import {
   getAllEbooks,
   syncEbooksWithSupabase,
   publishEbook,
+  deleteEbook,
   getStoredEbookPurchases,
   syncEbookPurchasesWithSupabase,
   saveEbookPurchase,
@@ -29,16 +30,37 @@ import {
   ShieldCheck,
   Smartphone,
   Laptop,
-  CheckCircle,
-  Users,
   Search,
-  DollarSign,
-  AlertTriangle,
   RotateCcw,
   Eye,
-  FileCode,
-  Download,
 } from "lucide-react";
+
+const COVER_THEMES = [
+  { label: "Emerald / Teal", value: "from-emerald-700 to-teal-900" },
+  { label: "Amber / Orange", value: "from-amber-700 to-orange-950" },
+  { label: "Indigo / Blue", value: "from-indigo-700 to-blue-950" },
+  { label: "Slate / Charcoal", value: "from-slate-800 to-slate-950" },
+  { label: "Rose / Crimson", value: "from-rose-700 to-red-950" },
+  { label: "Violet / Purple", value: "from-violet-700 to-purple-950" },
+] as const;
+
+interface ChapterDraft {
+  id: string;
+  title: string;
+  readTimeMinutes: string;
+  isFreePreview: boolean;
+  htmlContent: string;
+}
+
+function createEmptyChapter(index: number): ChapterDraft {
+  return {
+    id: `ch-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    title: "",
+    readTimeMinutes: "15",
+    isFreePreview: index === 0,
+    htmlContent: "",
+  };
+}
 
 export function AdminEbookManager() {
   const users = useStore((s) => s.users);
@@ -49,26 +71,31 @@ export function AdminEbookManager() {
 
   const [activeSubTab, setActiveSubTab] = useState<"catalog" | "purchases" | "devices" | "publish">("catalog");
   const [searchTerm, setSearchTerm] = useState("");
-  const [selectedEbookForDevices, setSelectedEbookForDevices] = useState<string>("All");
+  const [editingEbookId, setEditingEbookId] = useState<string | null>(null);
 
-  // Publishing New Ebook Form State
+  // Publishing / Editing Ebook Form State (100% dynamic)
   const [title, setTitle] = useState("");
   const [author, setAuthor] = useState("");
   const [authorTitle, setAuthorTitle] = useState("");
   const [courseCode, setCourseCode] = useState("");
   const [category, setCategory] = useState<Ebook["category"]>("Textbooks");
-  const [price, setPrice] = useState("5000");
+  const [price, setPrice] = useState("");
   const [description, setDescription] = useState("");
-  const [coverGradient, setCoverGradient] = useState("from-emerald-700 to-teal-900");
+  const [coverGradient, setCoverGradient] = useState<string>(COVER_THEMES[0].value);
   const [coverIcon, setCoverIcon] = useState("📖");
-  const [chapter1Title, setChapter1Title] = useState("");
-  const [chapter1Html, setChapter1Html] = useState("");
-  const [chapter2Title, setChapter2Title] = useState("");
-  const [chapter2Html, setChapter2Html] = useState("");
+  const [chapters, setChapters] = useState<ChapterDraft[]>([createEmptyChapter(0)]);
 
   // Manual Access Grant State
-  const [grantUserId, setGrantUserId] = useState(users[0]?.id || "");
-  const [grantEbookId, setGrantEbookId] = useState(ebooks[0]?.id || "");
+  const [grantUserId, setGrantUserId] = useState("");
+  const [grantEbookId, setGrantEbookId] = useState("");
+
+  useEffect(() => {
+    if (!grantUserId && users.length > 0) setGrantUserId(users[0].id);
+  }, [users, grantUserId]);
+
+  useEffect(() => {
+    if (!grantEbookId && ebooks.length > 0) setGrantEbookId(ebooks[0].id);
+  }, [ebooks, grantEbookId]);
 
   // Sync live ebooks, purchases, and registered devices from Supabase
   const refreshAllFromSupabase = async () => {
@@ -79,7 +106,7 @@ export function AdminEbookManager() {
         syncEbookPurchasesWithSupabase(),
         syncUserDevicesWithSupabase(),
       ]);
-      if (remoteBooks.length > 0) setEbooks(remoteBooks);
+      setEbooks(remoteBooks);
       setPurchases(remotePurchases);
       setAllDevices(remoteDevices);
     } finally {
@@ -91,77 +118,127 @@ export function AdminEbookManager() {
     void refreshAllFromSupabase();
   }, []);
 
-  const refreshPurchases = () => {
-    void refreshAllFromSupabase();
-  };
-
-  const handlePublishEbook = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!title.trim() || !author.trim() || !courseCode.trim() || !chapter1Title.trim() || !chapter1Html.trim()) {
-      toast.error("Please fill in Title, Author, Course Code, and at least Chapter 1 content.");
-      return;
-    }
-
-    const newId = `ebk-custom-${Date.now()}`;
-    const chapters: EbookChapter[] = [
-      {
-        id: `ch-1-${Date.now()}`,
-        title: chapter1Title.trim(),
-        order: 1,
-        readTimeMinutes: 15,
-        isFreePreview: true,
-        htmlContent: chapter1Html.trim(),
-      },
-    ];
-
-    if (chapter2Title.trim() && chapter2Html.trim()) {
-      chapters.push({
-        id: `ch-2-${Date.now()}`,
-        title: chapter2Title.trim(),
-        order: 2,
-        readTimeMinutes: 20,
-        isFreePreview: false,
-        htmlContent: chapter2Html.trim(),
-      });
-    }
-
-    const newEbook: Ebook = {
-      id: newId,
-      title: title.trim(),
-      author: author.trim(),
-      authorTitle: authorTitle.trim() || "Course Lecturer / Industry Expert",
-      courseCode: courseCode.trim().toUpperCase(),
-      category,
-      price: Math.max(0, parseInt(price, 10) || 5000),
-      publishedDate: new Date().toISOString().slice(0, 10),
-      totalPages: chapters.length * 35,
-      previewChapterId: chapters[0].id,
-      chapters,
-      coverGradient,
-      coverIcon,
-      description: description.trim() || "Published academic interactive HTML ebook on GardiaLab.",
-    };
-
-    const updated = [newEbook, ...ebooks];
-    setEbooks(updated);
-
-    const syncedOk = await publishEbook(newEbook);
-    if (syncedOk) {
-      toast.success(`Published ebook "${title}" to Supabase database!`);
-    } else {
-      toast.success(`Published ebook "${title}" locally (will sync to database when online).`);
-    }
-
-    // Reset Form
+  const resetForm = () => {
+    setEditingEbookId(null);
     setTitle("");
     setAuthor("");
     setAuthorTitle("");
     setCourseCode("");
+    setCategory("Textbooks");
+    setPrice("");
     setDescription("");
-    setChapter1Title("");
-    setChapter1Html("");
-    setChapter2Title("");
-    setChapter2Html("");
+    setCoverGradient(COVER_THEMES[0].value);
+    setCoverIcon("📖");
+    setChapters([createEmptyChapter(0)]);
+  };
+
+  const handleStartEdit = (book: Ebook) => {
+    setEditingEbookId(book.id);
+    setTitle(book.title);
+    setAuthor(book.author);
+    setAuthorTitle(book.authorTitle || "");
+    setCourseCode(book.courseCode);
+    setCategory(book.category);
+    setPrice(String(book.price));
+    setDescription(book.description || "");
+    setCoverGradient(book.coverGradient || COVER_THEMES[0].value);
+    setCoverIcon(book.coverIcon || "📖");
+    setChapters(
+      book.chapters && book.chapters.length > 0
+        ? book.chapters.map((ch) => ({
+            id: ch.id,
+            title: ch.title,
+            readTimeMinutes: String(ch.readTimeMinutes || 15),
+            isFreePreview: Boolean(ch.isFreePreview),
+            htmlContent: ch.htmlContent,
+          }))
+        : [createEmptyChapter(0)],
+    );
+    setActiveSubTab("publish");
+  };
+
+  const handleDeleteEbook = async (book: Ebook) => {
+    if (!window.confirm(`Permanently delete "${book.title}" and all its chapters from Supabase?`)) {
+      return;
+    }
+    const ok = await deleteEbook(book.id);
+    setEbooks((prev) => prev.filter((b) => b.id !== book.id));
+    setPurchases((prev) => prev.filter((p) => p.ebookId !== book.id));
+    if (ok) {
+      toast.success(`Deleted "${book.title}" from Supabase.`);
+    } else {
+      toast.error(`Removed locally, but failed to delete from Supabase.`);
+    }
+  };
+
+  const updateChapterDraft = (index: number, patch: Partial<ChapterDraft>) => {
+    setChapters((prev) => prev.map((ch, i) => (i === index ? { ...ch, ...patch } : ch)));
+  };
+
+  const addChapterDraft = () => {
+    setChapters((prev) => [...prev, createEmptyChapter(prev.length)]);
+  };
+
+  const removeChapterDraft = (index: number) => {
+    setChapters((prev) => (prev.length <= 1 ? prev : prev.filter((_, i) => i !== index)));
+  };
+
+  const handlePublishEbook = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const validChapters = chapters.filter((ch) => ch.title.trim() && ch.htmlContent.trim());
+    if (!title.trim() || !author.trim() || !courseCode.trim() || validChapters.length === 0) {
+      toast.error("Please fill in Title, Author, Course Code, and at least one complete chapter.");
+      return;
+    }
+
+    const parsedPrice = Number(price);
+    if (Number.isNaN(parsedPrice) || parsedPrice < 0) {
+      toast.error("Please enter a valid price (0 or greater).");
+      return;
+    }
+
+    const ebookId = editingEbookId || `ebk-${Date.now()}`;
+    const builtChapters: EbookChapter[] = validChapters.map((ch, idx) => ({
+      id: ch.id || `ch-${idx + 1}-${Date.now()}`,
+      title: ch.title.trim(),
+      order: idx + 1,
+      readTimeMinutes: Math.max(1, parseInt(ch.readTimeMinutes, 10) || 15),
+      isFreePreview: Boolean(ch.isFreePreview),
+      htmlContent: ch.htmlContent.trim(),
+    }));
+
+    const existingBook = editingEbookId ? ebooks.find((b) => b.id === editingEbookId) : undefined;
+    const ebookPayload: Ebook = {
+      id: ebookId,
+      title: title.trim(),
+      author: author.trim(),
+      authorTitle: authorTitle.trim(),
+      courseCode: courseCode.trim(),
+      category,
+      price: parsedPrice,
+      publishedDate: existingBook?.publishedDate || new Date().toISOString().slice(0, 10),
+      totalPages: builtChapters.reduce((sum, ch) => sum + Math.max(10, Math.round(ch.htmlContent.length / 400)), 0),
+      previewChapterId: builtChapters.find((c) => c.isFreePreview)?.id || builtChapters[0].id,
+      chapters: builtChapters,
+      coverGradient,
+      coverIcon: coverIcon.trim() || "📖",
+      description: description.trim(),
+    };
+
+    const syncedOk = await publishEbook(ebookPayload);
+    setEbooks((prev) => [ebookPayload, ...prev.filter((b) => b.id !== ebookPayload.id)]);
+
+    if (syncedOk) {
+      toast.success(
+        editingEbookId
+          ? `Updated "${ebookPayload.title}" in Supabase!`
+          : `Published "${ebookPayload.title}" to Supabase!`,
+      );
+    } else {
+      toast.warning(`Saved "${ebookPayload.title}" locally (database sync pending).`);
+    }
+
+    resetForm();
     setActiveSubTab("catalog");
   };
 
@@ -226,8 +303,8 @@ export function AdminEbookManager() {
       return {
         user: matchedUser || {
           id: uid,
-          name: uid === "usr_guest" ? "Guest Reader" : uid,
-          email: "Unmatched account",
+          name: uid,
+          email: "External / Unmatched account",
           matricNumber: undefined,
         },
         devices,
@@ -235,7 +312,6 @@ export function AdminEbookManager() {
     });
   }, [users, allDevices]);
 
-  // Total ebook revenue
   const totalRevenue = purchases.reduce((sum, p) => sum + p.amount, 0);
 
   return (
@@ -249,10 +325,10 @@ export function AdminEbookManager() {
               <h2 className="text-lg font-bold text-foreground">
                 HTML Ebook Publishing & DRM Licensing Center
               </h2>
-              <Badge v="admin">Admin Controlled</Badge>
+              <Badge v="admin">Supabase Live</Badge>
             </div>
             <p className="mt-1 text-xs text-muted-foreground max-w-2xl leading-relaxed">
-              Publish HTML textbooks, set ₦5000/monthly student pricing, manage multi-course titles, grant manual access by matriculation number, and enforce the 2-device registration limit per reader.
+              Publish, edit, and delete HTML textbooks with tables, images, and code directly in Supabase, manage student licenses, and enforce the {MAX_ALLOWED_DEVICES}-device hardware limit per reader.
             </p>
           </div>
 
@@ -269,6 +345,16 @@ export function AdminEbookManager() {
               <div className="text-xs text-muted-foreground">Ebook Sales</div>
               <div className="text-base font-bold text-emerald-600">{formatNaira(totalRevenue)}</div>
             </div>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => void refreshAllFromSupabase()}
+              disabled={syncing}
+              className="text-xs"
+            >
+              <RotateCcw className={`h-3 w-3 mr-1 ${syncing ? "animate-spin" : ""}`} />
+              {syncing ? "Syncing..." : "Sync DB"}
+            </Button>
           </div>
         </div>
       </Card>
@@ -279,15 +365,20 @@ export function AdminEbookManager() {
           {[
             { id: "catalog", label: "Published Ebooks", icon: "📖", count: ebooks.length },
             { id: "purchases", label: "License & Purchase Grants", icon: "💳", count: purchases.length },
-            { id: "devices", label: "2-Device Hardware Audit", icon: "📱", count: studentDevices.length },
-            { id: "publish", label: "+ Publish New Ebook", icon: "✨" },
+            { id: "devices", label: `${MAX_ALLOWED_DEVICES}-Device Hardware Audit`, icon: "📱", count: studentDevices.length },
+            { id: "publish", label: editingEbookId ? "Edit Ebook" : "+ Publish New Ebook", icon: "✨" },
           ].map((tab) => {
             const active = activeSubTab === tab.id;
             return (
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => setActiveSubTab(tab.id as any)}
+                onClick={() => {
+                  if (tab.id === "publish" && activeSubTab !== "publish" && !editingEbookId) {
+                    resetForm();
+                  }
+                  setActiveSubTab(tab.id as any);
+                }}
                 className={`flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
                   active
                     ? "bg-primary text-primary-foreground shadow-sm"
@@ -323,63 +414,101 @@ export function AdminEbookManager() {
       {/* SUB-TAB 1: EBOOKS CATALOG */}
       {activeSubTab === "catalog" && (
         <div className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {ebooks
-              .filter((b) =>
-                !searchTerm ||
-                b.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                b.courseCode.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                b.author.toLowerCase().includes(searchTerm.toLowerCase())
-              )
-              .map((book) => {
-                const bookPurchases = purchases.filter((p) => p.ebookId === book.id);
-                return (
-                  <Card key={book.id} className="flex flex-col justify-between overflow-hidden border">
-                    <div>
-                      {/* Spine Header */}
-                      <div className={`p-4 bg-gradient-to-br ${book.coverGradient} text-white flex flex-col justify-between h-28`}>
-                        <div className="flex items-center justify-between">
-                          <span className="rounded bg-black/40 px-2 py-0.5 text-[10px] font-bold">
-                            {book.courseCode}
-                          </span>
-                          <span className="rounded bg-black/50 px-2 py-0.5 text-xs font-mono font-bold">
-                            {formatNaira(book.price)}
-                          </span>
+          {ebooks.length === 0 ? (
+            <Card className="p-8 text-center border-dashed border-2">
+              <div className="text-3xl mb-2">📚</div>
+              <h3 className="text-sm font-bold text-foreground">No Ebooks Published in Database Yet</h3>
+              <p className="text-xs text-muted-foreground mt-1">
+                Publish your first DRM-protected HTML textbook and it will appear immediately in the Ebooks Store.
+              </p>
+              <Button
+                variant="lime"
+                className="mt-4 text-xs font-bold"
+                onClick={() => {
+                  resetForm();
+                  setActiveSubTab("publish");
+                }}
+              >
+                + Publish First Ebook
+              </Button>
+            </Card>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {ebooks
+                .filter((b) =>
+                  !searchTerm ||
+                  b.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                  b.courseCode.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                  b.author.toLowerCase().includes(searchTerm.toLowerCase()),
+                )
+                .map((book) => {
+                  const bookPurchases = purchases.filter((p) => p.ebookId === book.id);
+                  return (
+                    <Card key={book.id} className="flex flex-col justify-between overflow-hidden border">
+                      <div>
+                        {/* Spine Header */}
+                        <div className={`p-4 bg-gradient-to-br ${book.coverGradient} text-white flex flex-col justify-between h-28`}>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="rounded bg-black/40 px-2 py-0.5 text-[10px] font-bold truncate">
+                              {book.courseCode}
+                            </span>
+                            <span className="rounded bg-black/50 px-2 py-0.5 text-xs font-mono font-bold shrink-0">
+                              {formatNaira(book.price)}
+                            </span>
+                          </div>
+                          <h4 className="font-bold text-sm line-clamp-2">{book.title}</h4>
                         </div>
-                        <h4 className="font-bold text-sm line-clamp-2">{book.title}</h4>
+
+                        <div className="p-4 space-y-2">
+                          <div className="flex items-center justify-between text-xs text-muted-foreground">
+                            <span className="truncate">Author: <strong>{book.author}</strong></span>
+                            <span className="shrink-0">{book.chapters.length} Chapters</span>
+                          </div>
+                          <p className="text-xs text-muted-foreground line-clamp-2">
+                            {book.description}
+                          </p>
+                          <div className="pt-2 border-t text-[11px] text-muted-foreground flex items-center justify-between">
+                            <span>Licenses: <strong className="text-primary">{bookPurchases.length}</strong></span>
+                            <span className="text-emerald-600 font-medium">
+                              DRM (Max {MAX_ALLOWED_DEVICES} Devices)
+                            </span>
+                          </div>
+                        </div>
                       </div>
 
-                      <div className="p-4 space-y-2">
-                        <div className="flex items-center justify-between text-xs text-muted-foreground">
-                          <span>Author: <strong>{book.author}</strong></span>
-                          <span>{book.chapters.length} Chapters</span>
-                        </div>
-                        <p className="text-xs text-muted-foreground line-clamp-2">
-                          {book.description}
-                        </p>
-                        <div className="pt-2 border-t text-[11px] text-muted-foreground flex items-center justify-between">
-                          <span>Licenses: <strong className="text-primary">{bookPurchases.length}</strong></span>
-                          <span className="text-emerald-600 font-medium">DRM Protected (Max 2 Devices)</span>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="p-4 pt-0 border-t flex items-center justify-between gap-2 mt-2">
-                      <a
-                        href={`/reader/${book.id}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="flex-1"
-                      >
-                        <Button variant="outline" className="w-full text-xs gap-1">
-                          <Eye className="h-3 w-3" /> Preview Reader
+                      <div className="p-4 pt-2 border-t flex items-center justify-between gap-2">
+                        <a
+                          href={`/reader/${book.id}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="flex-1"
+                        >
+                          <Button variant="outline" className="w-full text-xs gap-1">
+                            <Eye className="h-3 w-3" /> Preview
+                          </Button>
+                        </a>
+                        <Button
+                          variant="outline"
+                          onClick={() => handleStartEdit(book)}
+                          className="text-xs gap-1 px-2.5"
+                          title="Edit Ebook"
+                        >
+                          <Edit className="h-3 w-3" /> Edit
                         </Button>
-                      </a>
-                    </div>
-                  </Card>
-                );
-              })}
-          </div>
+                        <Button
+                          variant="outline"
+                          onClick={() => void handleDeleteEbook(book)}
+                          className="text-xs px-2.5 text-destructive hover:bg-destructive/10"
+                          title="Delete Ebook from Supabase"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </Button>
+                      </div>
+                    </Card>
+                  );
+                })}
+            </div>
+          )}
         </div>
       )}
 
@@ -392,7 +521,7 @@ export function AdminEbookManager() {
               <Plus className="h-4 w-4 text-teal" /> Grant Direct Student Ebook License (No Payment Required)
             </h3>
             <p className="text-xs text-muted-foreground mb-4">
-              Administrators can manually assign full reading access for any publication directly to a student's account by name or matriculation number.
+              Administrators can manually assign full reading access for any published ebook directly to a student's account.
             </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
@@ -403,6 +532,7 @@ export function AdminEbookManager() {
                   onChange={(e) => setGrantUserId(e.target.value)}
                   className="w-full rounded-lg border border-border bg-background p-2 text-xs mt-1"
                 >
+                  {users.length === 0 && <option value="">No registered users</option>}
                   {users.map((u) => (
                     <option key={u.id} value={u.id}>
                       {u.name} ({u.matricNumber ? `Matric: ${u.matricNumber}` : u.email})
@@ -418,6 +548,7 @@ export function AdminEbookManager() {
                   onChange={(e) => setGrantEbookId(e.target.value)}
                   className="w-full rounded-lg border border-border bg-background p-2 text-xs mt-1"
                 >
+                  {ebooks.length === 0 && <option value="">No ebooks published</option>}
                   {ebooks.map((b) => (
                     <option key={b.id} value={b.id}>
                       {b.courseCode} — {b.title}
@@ -430,6 +561,7 @@ export function AdminEbookManager() {
                 <Button
                   variant="lime"
                   onClick={handleGrantAccess}
+                  disabled={!grantUserId || !grantEbookId}
                   className="w-full text-xs font-bold"
                 >
                   Grant Full Access
@@ -442,7 +574,7 @@ export function AdminEbookManager() {
           <Card className="p-4">
             <h3 className="text-sm font-bold text-foreground mb-3 flex items-center justify-between">
               <span>Active Ebook Access Licenses ({purchases.length})</span>
-              <Button size="sm" variant="ghost" onClick={refreshPurchases} className="text-xs">
+              <Button size="sm" variant="ghost" onClick={() => void refreshAllFromSupabase()} className="text-xs">
                 <RotateCcw className="h-3 w-3 mr-1" /> Refresh
               </Button>
             </h3>
@@ -473,7 +605,7 @@ export function AdminEbookManager() {
                         <tr key={pur.id} className="hover:bg-muted/30">
                           <td className="p-2.5">
                             <div className="font-semibold text-foreground">
-                              {student?.name || "Student"}
+                              {student?.name || pur.userId}
                             </div>
                             <div className="text-[11px] text-muted-foreground">
                               {student?.matricNumber ? `Matric: ${student.matricNumber}` : student?.email || pur.userId}
@@ -484,12 +616,12 @@ export function AdminEbookManager() {
                           </td>
                           <td className="p-2.5">
                             <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold">
-                              {book?.courseCode || "General"}
+                              {book?.courseCode || "—"}
                             </span>
                           </td>
                           <td className="p-2.5 font-mono font-semibold">
                             {pur.amount === 0 ? (
-                              <span className="text-teal font-bold">Admin Grant (₦0)</span>
+                              <span className="text-teal font-bold">Admin Grant ({formatNaira(0)})</span>
                             ) : (
                               formatNaira(pur.amount)
                             )}
@@ -504,7 +636,7 @@ export function AdminEbookManager() {
                             <Button
                               size="sm"
                               variant="outline"
-                              onClick={() => handleRevokePurchase(pur.id)}
+                              onClick={() => void handleRevokePurchase(pur.id)}
                               className="text-[11px] text-destructive hover:bg-destructive/10"
                             >
                               Revoke
@@ -521,7 +653,7 @@ export function AdminEbookManager() {
         </div>
       )}
 
-      {/* SUB-TAB 3: 2-DEVICE HARDWARE AUDIT */}
+      {/* SUB-TAB 3: HARDWARE DEVICE AUDIT */}
       {activeSubTab === "devices" && (
         <div className="space-y-4">
           <Card className="p-5 border-amber-500/30 bg-amber-500/5">
@@ -532,9 +664,9 @@ export function AdminEbookManager() {
                   Hardware DRM Device Limit Enforcement (Max {MAX_ALLOWED_DEVICES} Devices)
                 </h3>
                 <p className="mt-1 text-xs text-muted-foreground leading-relaxed">
-                  Every subscriber who reads an ebook is fingerprint-bound to a maximum of 2 devices (e.g. 1 Laptop and 1 Phone).
-                  Attempts to open the textbook on a 3rd device are rejected until one device is deregistered.
-                  Administrators can remotely reset or deregister compromised devices below.
+                  Every subscriber who reads an ebook is bound to a maximum of {MAX_ALLOWED_DEVICES} verified hardware devices in Supabase.
+                  Attempts to open a textbook on an extra device are rejected until an existing device is deregistered.
+                  Administrators can remotely deregister lost or replaced devices below.
                 </p>
               </div>
             </div>
@@ -542,12 +674,12 @@ export function AdminEbookManager() {
 
           <Card className="p-4">
             <h3 className="text-sm font-bold text-foreground mb-3">
-              Active Registered Student Devices ({studentDevices.length} users with devices)
+              Active Registered Devices ({studentDevices.length} accounts with devices)
             </h3>
 
             {studentDevices.length === 0 ? (
               <div className="text-center py-8 text-xs text-muted-foreground">
-                No student devices currently registered. Devices are automatically fingerprinted upon opening any ebook reader.
+                No devices currently registered in Supabase. Devices are registered automatically when a reader opens an ebook.
               </div>
             ) : (
               <div className="space-y-4">
@@ -575,7 +707,10 @@ export function AdminEbookManager() {
                           className="flex items-center justify-between p-3 rounded-lg border bg-muted/30"
                         >
                           <div className="flex items-center gap-2">
-                            {dev.deviceName.toLowerCase().includes("phone") || dev.deviceName.toLowerCase().includes("mobile") || dev.deviceName.toLowerCase().includes("android") ? (
+                            {dev.deviceType === "mobile" ||
+                            dev.deviceName.toLowerCase().includes("phone") ||
+                            dev.deviceName.toLowerCase().includes("mobile") ||
+                            dev.deviceName.toLowerCase().includes("android") ? (
                               <Smartphone className="h-4 w-4 text-primary" />
                             ) : (
                               <Laptop className="h-4 w-4 text-primary" />
@@ -608,25 +743,33 @@ export function AdminEbookManager() {
         </div>
       )}
 
-      {/* SUB-TAB 4: PUBLISH NEW EBOOK */}
+      {/* SUB-TAB 4: PUBLISH OR EDIT EBOOK (DYNAMIC CHAPTERS) */}
       {activeSubTab === "publish" && (
         <Card className="p-6">
-          <div className="mb-6">
-            <h3 className="text-base font-bold text-foreground flex items-center gap-2">
-              <BookOpen className="h-4 w-4 text-primary" /> Publish New Academic HTML Ebook
-            </h3>
-            <p className="text-xs text-muted-foreground mt-1">
-              Create and release a new publication on the GardiaLab electronic bookshelf. HTML format preserves rich interactive code samples, math formulas, and charts.
-            </p>
+          <div className="mb-6 flex items-center justify-between">
+            <div>
+              <h3 className="text-base font-bold text-foreground flex items-center gap-2">
+                <BookOpen className="h-4 w-4 text-primary" />
+                {editingEbookId ? "Edit Published Ebook" : "Publish New Academic HTML Ebook"}
+              </h3>
+              <p className="text-xs text-muted-foreground mt-1">
+                Stored directly in Supabase. Supports HTML tables, embedded images/SVG diagrams, and code blocks.
+              </p>
+            </div>
+            {editingEbookId && (
+              <Button variant="outline" size="sm" onClick={resetForm} className="text-xs">
+                Switch to New Ebook
+              </Button>
+            )}
           </div>
 
-          <form onSubmit={handlePublishEbook} className="space-y-4">
+          <form onSubmit={(e) => void handlePublishEbook(e)} className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <Field label="Ebook Title *">
                 <Input
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  placeholder="e.g. Advanced Petroleum Reservoir Simulation & Python"
+                  placeholder="Enter full book title"
                   required
                 />
               </Field>
@@ -635,16 +778,16 @@ export function AdminEbookManager() {
                 <Input
                   value={courseCode}
                   onChange={(e) => setCourseCode(e.target.value)}
-                  placeholder="e.g. GSY303 - Gas Technology or CSC201"
+                  placeholder="Enter course code and subject"
                   required
                 />
               </Field>
 
-              <Field label="Author Name & Credentials *">
+              <Field label="Author Name *">
                 <Input
                   value={author}
                   onChange={(e) => setAuthor(e.target.value)}
-                  placeholder="e.g. Prof. Oladimeji Kazeem, FNSE"
+                  placeholder="Enter author name"
                   required
                 />
               </Field>
@@ -653,16 +796,17 @@ export function AdminEbookManager() {
                 <Input
                   value={authorTitle}
                   onChange={(e) => setAuthorTitle(e.target.value)}
-                  placeholder="e.g. Department of Chemical & Petroleum Engineering"
+                  placeholder="Department or institution"
                 />
               </Field>
 
               <Field label="Price (₦) *">
                 <Input
                   type="number"
+                  min={0}
                   value={price}
                   onChange={(e) => setPrice(e.target.value)}
-                  placeholder="5000"
+                  placeholder="Enter price in Naira"
                   required
                 />
               </Field>
@@ -670,7 +814,7 @@ export function AdminEbookManager() {
               <Field label="Category">
                 <select
                   value={category}
-                  onChange={(e) => setCategory(e.target.value as any)}
+                  onChange={(e) => setCategory(e.target.value as Ebook["category"])}
                   className="w-full rounded-lg border border-border bg-background p-2 text-xs"
                 >
                   <option value="Textbooks">Textbooks</option>
@@ -679,83 +823,143 @@ export function AdminEbookManager() {
                   <option value="Monographs">Monographs</option>
                 </select>
               </Field>
+
+              <Field label="Cover Theme">
+                <select
+                  value={coverGradient}
+                  onChange={(e) => setCoverGradient(e.target.value)}
+                  className="w-full rounded-lg border border-border bg-background p-2 text-xs"
+                >
+                  {COVER_THEMES.map((theme) => (
+                    <option key={theme.value} value={theme.value}>
+                      {theme.label}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+
+              <Field label="Cover Icon (Emoji)">
+                <Input
+                  value={coverIcon}
+                  onChange={(e) => setCoverIcon(e.target.value)}
+                  placeholder="📖"
+                />
+              </Field>
             </div>
 
             <Field label="Book Summary / Overview">
               <textarea
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="Brief summary of the course topics, exercises, and target audience..."
+                placeholder="Brief summary of the topics, tables, diagrams, and code examples included..."
                 className="w-full rounded-lg border border-border bg-background p-2.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary h-20"
               />
             </Field>
 
-            {/* Chapter 1: Free Preview */}
-            <div className="p-4 rounded-xl border border-primary/20 bg-primary/5 space-y-3">
+            {/* Dynamic Chapters Builder */}
+            <div className="space-y-4 pt-2">
               <div className="flex items-center justify-between">
-                <h4 className="text-xs font-bold text-foreground">
-                  Chapter 1 (Free Preview Chapter) *
+                <h4 className="text-sm font-bold text-foreground">
+                  Chapters ({chapters.length})
                 </h4>
-                <Badge v="user">Accessible without purchase</Badge>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={addChapterDraft}
+                  className="text-xs gap-1"
+                >
+                  <Plus className="h-3.5 w-3.5" /> Add Chapter
+                </Button>
               </div>
 
-              <Field label="Chapter 1 Title *">
-                <Input
-                  value={chapter1Title}
-                  onChange={(e) => setChapter1Title(e.target.value)}
-                  placeholder="e.g. Chapter 1: Introduction to Gas Conditioning & Thermodynamic Principles"
-                  required
-                />
-              </Field>
+              {chapters.map((ch, idx) => (
+                <div
+                  key={ch.id}
+                  className={`p-4 rounded-xl border space-y-3 ${
+                    ch.isFreePreview ? "border-primary/25 bg-primary/5" : "border-border bg-muted/20"
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h5 className="text-xs font-bold text-foreground">
+                      Chapter {idx + 1}
+                    </h5>
+                    <div className="flex items-center gap-3">
+                      <label className="flex items-center gap-1.5 text-xs text-muted-foreground cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={ch.isFreePreview}
+                          onChange={(e) =>
+                            updateChapterDraft(idx, { isFreePreview: e.target.checked })
+                          }
+                        />
+                        <span>Free Preview</span>
+                      </label>
+                      {chapters.length > 1 && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => removeChapterDraft(idx)}
+                          className="text-xs text-destructive hover:bg-destructive/10 px-2 py-1"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      )}
+                    </div>
+                  </div>
 
-              <Field label="Chapter 1 HTML Content *">
-                <textarea
-                  value={chapter1Html}
-                  onChange={(e) => setChapter1Html(e.target.value)}
-                  placeholder="<h3>1.1 Fundamentals</h3><p>Natural gas processing begins with...</p><pre><code># Sample code snippet</code></pre>"
-                  className="w-full rounded-lg border border-border bg-background p-2.5 font-mono text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary h-36"
-                  required
-                />
-              </Field>
-            </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                    <div className="sm:col-span-3">
+                      <Field label={`Chapter ${idx + 1} Title *`}>
+                        <Input
+                          value={ch.title}
+                          onChange={(e) => updateChapterDraft(idx, { title: e.target.value })}
+                          placeholder={`Enter title for chapter ${idx + 1}`}
+                          required
+                        />
+                      </Field>
+                    </div>
+                    <div>
+                      <Field label="Read Time (mins)">
+                        <Input
+                          type="number"
+                          min={1}
+                          value={ch.readTimeMinutes}
+                          onChange={(e) =>
+                            updateChapterDraft(idx, { readTimeMinutes: e.target.value })
+                          }
+                        />
+                      </Field>
+                    </div>
+                  </div>
 
-            {/* Chapter 2: Full Curriculum */}
-            <div className="p-4 rounded-xl border border-border bg-muted/20 space-y-3">
-              <div className="flex items-center justify-between">
-                <h4 className="text-xs font-bold text-foreground">
-                  Chapter 2 (Protected Chapter - Requires Purchase / License)
-                </h4>
-                <Badge v="admin">DRM Protected</Badge>
-              </div>
-
-              <Field label="Chapter 2 Title">
-                <Input
-                  value={chapter2Title}
-                  onChange={(e) => setChapter2Title(e.target.value)}
-                  placeholder="e.g. Chapter 2: TEG Dehydration Column Kinetics & Practical Calculations"
-                />
-              </Field>
-
-              <Field label="Chapter 2 HTML Content">
-                <textarea
-                  value={chapter2Html}
-                  onChange={(e) => setChapter2Html(e.target.value)}
-                  placeholder="<h3>2.1 Glycol Circulation</h3><p>The circulation rate of triethylene glycol is calculated as...</p>"
-                  className="w-full rounded-lg border border-border bg-background p-2.5 font-mono text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary h-36"
-                />
-              </Field>
+                  <Field label={`Chapter ${idx + 1} HTML Content (supports <table>, <img>, <svg>, <pre><code>) *`}>
+                    <textarea
+                      value={ch.htmlContent}
+                      onChange={(e) => updateChapterDraft(idx, { htmlContent: e.target.value })}
+                      placeholder="<h2>Section Heading</h2><p>Paragraph text...</p><table>...</table><pre><code>...</code></pre>"
+                      className="w-full rounded-lg border border-border bg-background p-2.5 font-mono text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary h-40"
+                      required
+                    />
+                  </Field>
+                </div>
+              ))}
             </div>
 
             <div className="flex justify-end gap-2 pt-4">
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => setActiveSubTab("catalog")}
+                onClick={() => {
+                  resetForm();
+                  setActiveSubTab("catalog");
+                }}
               >
                 Cancel
               </Button>
               <Button type="submit" variant="lime" className="font-bold">
-                Publish Ebook to Catalog
+                {editingEbookId ? "Save Changes to Supabase" : "Publish Ebook to Supabase"}
               </Button>
             </div>
           </form>

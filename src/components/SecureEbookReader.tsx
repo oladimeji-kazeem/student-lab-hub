@@ -61,6 +61,7 @@ export function SecureEbookReader({ ebookId }: SecureEbookReaderProps) {
 
   // Reader settings & state
   const [ebook, setEbook] = useState<Ebook | null>(() => getEbookById(ebookId) || null);
+  const [loadingEbook, setLoadingEbook] = useState<boolean>(() => !getEbookById(ebookId));
   const [currentChapterIndex, setCurrentChapterIndex] = useState(0);
   const [fontSize, setFontSize] = useState<"sm" | "base" | "lg" | "xl">("base");
   const [theme, setTheme] = useState<"light" | "sepia" | "dark">("light");
@@ -82,10 +83,10 @@ export function SecureEbookReader({ ebookId }: SecureEbookReaderProps) {
       };
     }
     return {
-      id: "usr_guest",
+      id: "",
       name: "Guest Reader",
-      email: "guest@gardialab.edu",
-      matricNumber: "GL-GUEST-001",
+      email: "Not signed in",
+      matricNumber: "Unregistered",
       role: "user" as const,
       approvedCourses: [] as string[],
     };
@@ -110,7 +111,7 @@ export function SecureEbookReader({ ebookId }: SecureEbookReaderProps) {
 
     Promise.all([
       syncEbooksWithSupabase(),
-      syncEbookPurchasesWithSupabase(currentUser.id),
+      currentUser.id ? syncEbookPurchasesWithSupabase(currentUser.id) : Promise.resolve([]),
     ])
       .then(([syncedBooks]) => {
         if (!active) return;
@@ -119,6 +120,9 @@ export function SecureEbookReader({ ebookId }: SecureEbookReaderProps) {
       })
       .catch(() => {
         // Offline graceful fallback already applied
+      })
+      .finally(() => {
+        if (active) setLoadingEbook(false);
       });
 
     return () => {
@@ -128,6 +132,11 @@ export function SecureEbookReader({ ebookId }: SecureEbookReaderProps) {
 
   // 2. Authoritative Hardware / 2-Device Limit Verification (Supabase + Offline Fallback)
   const runDeviceCheck = async () => {
+    if (!currentUser.id) {
+      setDeviceBlocked(false);
+      setDeviceChecking(false);
+      return;
+    }
     setDeviceChecking(true);
     try {
       const result = await verifyDeviceAccessAsync(currentUser.id);
@@ -248,6 +257,14 @@ export function SecureEbookReader({ ebookId }: SecureEbookReaderProps) {
     recordEbookPurchase(currentUser.id, ebook.id, ebook.price);
     setPurchased(true);
   };
+
+  if (loadingEbook && !ebook) {
+    return (
+      <div className="container max-w-4xl py-16 text-center">
+        <p className="text-sm text-muted-foreground">Loading publication from database...</p>
+      </div>
+    );
+  }
 
   if (!ebook) {
     return (
@@ -513,7 +530,7 @@ export function SecureEbookReader({ ebookId }: SecureEbookReaderProps) {
             </div>
             <div>Authorized to: {currentUser.name}</div>
             <div>Matric: {currentUser.matricNumber}</div>
-            <div>Device cap: 2 max devices</div>
+            <div>Device cap: {MAX_ALLOWED_DEVICES} max devices</div>
           </div>
         </aside>
 
@@ -540,7 +557,9 @@ export function SecureEbookReader({ ebookId }: SecureEbookReaderProps) {
             {!purchased && (
               <div className="mb-6 p-4 rounded-xl border border-amber-500/40 bg-amber-500/10 text-amber-900 dark:text-amber-200 flex flex-col sm:flex-row items-center justify-between gap-4">
                 <div>
-                  <div className="font-semibold text-sm">Preview Mode (Chapter 1 Free)</div>
+                  <div className="font-semibold text-sm">
+                    Preview Mode ({ebook.chapters.filter((c) => c.isFreePreview).length} Free Preview Chapter{ebook.chapters.filter((c) => c.isFreePreview).length === 1 ? "" : "s"})
+                  </div>
                   <div className="text-xs opacity-90">
                     Purchase the full textbook for ₦{ebook.price.toLocaleString()} to unlock all {ebook.chapters.length} chapters, offline access, and complete assessments.
                   </div>
